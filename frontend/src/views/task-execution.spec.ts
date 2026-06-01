@@ -1,4 +1,5 @@
 import { shallowMount } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { describe, expect, it } from "vitest";
 
 import BoardColumn from "../components/project/BoardColumn.vue";
@@ -8,6 +9,7 @@ import TaskDrawer from "../components/task/TaskDrawer.vue";
 import TaskCard from "../components/task/TaskCard.vue";
 import WorkLogForm from "../components/task/WorkLogForm.vue";
 import router from "../router";
+import type { ProjectMember } from "../types/project";
 import type { TaskBoardCard } from "../types/task";
 
 const task: TaskBoardCard = {
@@ -42,6 +44,38 @@ const task: TaskBoardCard = {
   latest_work_log_at: null,
   blocker_summary: { is_blocked: true, current_blocker_summary: "Waiting for route decision", unresolved_count: 1 }
 };
+const projectMembers: ProjectMember[] = [
+  {
+    id: 1,
+    project_id: 10,
+    role: "PROJECT_MANAGER",
+    created_at: "2026-05-18T00:00:00Z",
+    user: {
+      id: 7,
+      email: "manager@example.com",
+      display_name: "项目经理",
+      is_active: true,
+      created_at: "2026-05-18T00:00:00Z"
+    }
+  },
+  {
+    id: 2,
+    project_id: 10,
+    role: "PROJECT_MEMBER",
+    created_at: "2026-05-18T00:00:00Z",
+    user: {
+      id: 8,
+      email: "member@example.com",
+      display_name: "成员",
+      is_active: true,
+      created_at: "2026-05-18T00:00:00Z"
+    }
+  }
+];
+const boardColumns = [
+  { id: 1, project_id: 10, name: "待办", status: "TODO" as const, position: 1 },
+  { id: 2, project_id: 10, name: "进行中", status: "IN_PROGRESS" as const, position: 2 }
+];
 
 describe("task execution UI", () => {
   it("renders API-backed task cards with blocker priority text", () => {
@@ -83,7 +117,10 @@ describe("task execution UI", () => {
         loading: false,
         saving: false,
         error: null,
-        task: { ...task, subtasks: [], dependencies: [], work_logs: [], column: null }
+        task: { ...task, subtasks: [], dependencies: [], work_logs: [], column: null },
+        projectMembers,
+        boardColumns,
+        isProjectManager: true
       },
       global: {
         stubs: {
@@ -105,7 +142,12 @@ describe("task execution UI", () => {
     });
 
     expect(wrapper.text()).toContain("打开完整详情");
+    expect(wrapper.text()).toContain("负责人");
     expect(wrapper.text()).toContain("截止日期");
+    expect(wrapper.text()).toContain("任务流转");
+    expect(wrapper.text()).toContain("开始任务");
+    expect(wrapper.text()).toContain("取消任务");
+    expect(wrapper.text()).toContain("软删除");
     expect(wrapper.text()).toContain("记录工作日志");
     expect(wrapper.text()).toContain("标记阻塞");
     expect(wrapper.text()).not.toContain("验收通过");
@@ -144,7 +186,7 @@ describe("task execution UI", () => {
 
   it("opens a confirmed create-task drawer before submitting a task", async () => {
     const wrapper = shallowMount(CreateTaskDrawer, {
-      props: { open: true, saving: false, ownerId: 7, error: null },
+      props: { open: true, saving: false, currentUserId: 7, projectMembers, error: null },
       global: {
         stubs: {
           "a-drawer": { template: "<div><slot name='title' /><slot /></div>" },
@@ -162,8 +204,57 @@ describe("task execution UI", () => {
     });
 
     expect(wrapper.text()).toContain("任务标题");
+    expect(wrapper.text()).toContain("负责人");
     expect(wrapper.text()).toContain("截止日期");
     expect(wrapper.emitted("submit")).toBeUndefined();
+  });
+
+  it("requires an explicit owner before creating a task", async () => {
+    const wrapper = shallowMount(CreateTaskDrawer, {
+      props: { open: true, saving: false, currentUserId: null, projectMembers: [], error: null },
+      global: {
+        stubs: {
+          "a-drawer": { template: "<div><slot name='title' /><slot /></div>" },
+          "a-alert": { template: "<div><slot name='message' /></div>" },
+          "a-form-item": { props: ["label"], template: "<label>{{ label }}<slot /></label>" },
+          "a-input": { template: "<input />" },
+          "a-textarea": { template: "<textarea />" },
+          "a-select": { template: "<div><slot /></div>" },
+          "a-select-option": { template: "<div><slot /></div>" },
+          "a-button": { template: "<button><slot /></button>" }
+        }
+      }
+    });
+
+    (wrapper.vm as unknown as { form: { title: string }; handleSubmit: () => void }).form.title = "明确 Owner";
+    (wrapper.vm as unknown as { handleSubmit: () => void }).handleSubmit();
+    await nextTick();
+
+    expect(wrapper.emitted("submit")).toBeUndefined();
+    expect(wrapper.text()).toContain("请选择任务负责人");
+  });
+
+  it("emits the selected owner in the create payload", () => {
+    const wrapper = shallowMount(CreateTaskDrawer, {
+      props: { open: true, saving: false, currentUserId: 7, projectMembers, error: null },
+      global: {
+        stubs: {
+          "a-drawer": { template: "<div><slot name='title' /><slot /></div>" },
+          "a-alert": { template: "<div><slot name='message' /></div>" },
+          "a-form-item": { props: ["label"], template: "<label>{{ label }}<slot /></label>" },
+          "a-input": { template: "<input />" },
+          "a-textarea": { template: "<textarea />" },
+          "a-select": { template: "<div><slot /></div>" },
+          "a-select-option": { template: "<div><slot /></div>" },
+          "a-button": { template: "<button><slot /></button>" }
+        }
+      }
+    });
+
+    (wrapper.vm as unknown as { form: { title: string }; handleSubmit: () => void }).form.title = "显式负责人任务";
+    (wrapper.vm as unknown as { handleSubmit: () => void }).handleSubmit();
+
+    expect(wrapper.emitted("submit")?.[0]?.[0]).toMatchObject({ title: "显式负责人任务", owner_id: 7 });
   });
 
   it("emits real checkbox state when completing and uncompleting subtasks", async () => {

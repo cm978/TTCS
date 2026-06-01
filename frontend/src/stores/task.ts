@@ -5,11 +5,13 @@ import {
   createProjectTask,
   createSubtask,
   createWorkLog as createWorkLogApi,
+  deleteTask as deleteTaskApi,
   getTaskDetail,
   listProjectTasks,
   resolveBlocker as resolveBlockerApi,
   updateSubtask,
-  updateTask as updateTaskApi
+  updateTask as updateTaskApi,
+  updateTaskStatus
 } from "../api/tasks";
 import type {
   BlockerResolvePayload,
@@ -18,6 +20,7 @@ import type {
   TaskCreatePayload,
   TaskDetail,
   TaskStatus,
+  TaskStatusUpdatePayload,
   TaskUpdatePayload,
   WorkLogCreatePayload
 } from "../types/task";
@@ -113,6 +116,39 @@ export const useTaskStore = defineStore("task", {
         return task;
       } catch {
         this.error = taskError("任务保存失败，请检查字段后重试。");
+        throw new Error(this.error);
+      } finally {
+        this.saving = false;
+      }
+    },
+    async changeTaskStatus(taskId: number, payload: TaskStatusUpdatePayload) {
+      this.saving = true;
+      this.error = null;
+      try {
+        const task = await updateTaskStatus(taskId, payload);
+        this.activeTask = task;
+        await this.loadProjectTasks(task.project_id);
+        return task;
+      } catch {
+        this.error = taskError("任务状态更新失败，请按合法流程重试。");
+        throw new Error(this.error);
+      } finally {
+        this.saving = false;
+      }
+    },
+    async deleteTask(taskId: number) {
+      this.saving = true;
+      this.error = null;
+      try {
+        const projectId = this.activeTask?.project_id;
+        await deleteTaskApi(taskId);
+        this.activeTask = null;
+        this.drawerTaskId = null;
+        if (projectId) {
+          await this.loadProjectTasks(projectId);
+        }
+      } catch {
+        this.error = taskError("任务取消失败，请确认权限后重试。");
         throw new Error(this.error);
       } finally {
         this.saving = false;

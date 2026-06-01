@@ -7,6 +7,7 @@ import type {
   TaskDependency,
   TaskDetail,
   TaskParticipant,
+  TaskStatusUpdatePayload,
   TaskUpdatePayload,
   WorkLog,
   WorkLogCreatePayload,
@@ -30,6 +31,11 @@ export async function getTaskDetail(taskId: number): Promise<TaskDetail> {
 
 export async function updateTask(taskId: number, payload: TaskUpdatePayload): Promise<TaskDetail> {
   const { data } = await apiClient.patch<TaskDetail>(`/tasks/${taskId}`, payload);
+  return data;
+}
+
+export async function updateTaskStatus(taskId: number, payload: TaskStatusUpdatePayload): Promise<TaskDetail> {
+  const { data } = await apiClient.patch<TaskDetail>(`/tasks/${taskId}/status`, payload);
   return data;
 }
 

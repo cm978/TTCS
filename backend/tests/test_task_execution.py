@@ -386,6 +386,11 @@ def test_task_api_permissions_status_codes_and_acceptance_submission_route_exist
         json={"user_id": member_id, "role": ProjectRole.PROJECT_MEMBER.value},
         headers=owner_headers,
     )
+    missing_owner = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": "Missing owner"},
+        headers=owner_headers,
+    )
     first = client.post(
         f"/api/v1/projects/{project_id}/tasks",
         json={"title": "First API task", "owner_id": owner_id, "participant_ids": [member_id]},
@@ -430,13 +435,16 @@ def test_task_api_permissions_status_codes_and_acceptance_submission_route_exist
     outsider_detail = client.get(f"/api/v1/tasks/{task_id}", headers=outsider_headers)
     missing = client.get("/api/v1/tasks/999999", headers=owner_headers)
     forbidden_delete = client.delete(f"/api/v1/tasks/{task_id}", headers=member_headers)
+    started = client.patch(f"/api/v1/tasks/{task_id}/status", json={"status": "IN_PROGRESS"}, headers=member_headers)
     done = client.patch(f"/api/v1/tasks/{task_id}/status", json={"status": "DONE"}, headers=member_headers)
     deleted = client.delete(f"/api/v1/tasks/{task_id}", headers=owner_headers)
+    board_after_delete = client.get(f"/api/v1/projects/{project_id}/tasks", headers=owner_headers)
     acceptance_submission = client.post(f"/api/v1/tasks/{task_id}/acceptance-submissions", headers=owner_headers)
     acceptance_gate = client.get(f"/api/v1/tasks/{task_id}/acceptance-gate", headers=owner_headers)
     acceptance_review = client.post(f"/api/v1/tasks/{task_id}/acceptance-reviews", headers=owner_headers)
 
     assert add_project_member.status_code == 201
+    assert missing_owner.status_code == 422
     assert updated.status_code == 200
     assert updated.json()["title"] == "Updated API task"
     assert updated.json()["priority"] == "URGENT"
@@ -451,8 +459,11 @@ def test_task_api_permissions_status_codes_and_acceptance_submission_route_exist
     assert outsider_detail.status_code == 403
     assert missing.status_code == 404
     assert forbidden_delete.status_code == 403
+    assert started.status_code == 200
+    assert started.json()["status"] == TaskStatus.IN_PROGRESS.value
     assert done.status_code == 400
     assert deleted.status_code == 200
+    assert all(task["id"] != task_id for task in board_after_delete.json())
     assert acceptance_submission.status_code == 422
     assert acceptance_gate.status_code == 404
     assert acceptance_review.status_code == 422

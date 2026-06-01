@@ -128,6 +128,11 @@ export interface TaskUpdatePayload {
   labels?: string[];
 }
 
+export interface TaskStatusUpdatePayload {
+  status: TaskStatus;
+  column_id?: number | null;
+}
+
 export interface WorkLogCreatePayload {
   work_date: string;
   hours: number;

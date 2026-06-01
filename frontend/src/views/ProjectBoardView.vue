@@ -46,17 +46,23 @@
           :loading="taskStore.loading"
           :saving="taskStore.saving"
           :error="taskStore.error"
+          :project-members="board.members"
+          :board-columns="board.columns"
+          :is-project-manager="isCurrentProjectManager"
           @update:open="(open) => !open && taskStore.closeDrawer()"
           @save-basics="handleSaveTask"
+          @change-status="handleChangeTaskStatus"
           @add-subtask="handleAddSubtask"
           @toggle-subtask="handleToggleSubtask"
           @create-work-log="handleCreateWorkLog"
           @resolve-blocker="handleResolveBlocker"
+          @delete-task="handleDeleteTask"
         />
         <CreateTaskDrawer
           v-model:open="createDrawerOpen"
           :saving="taskStore.saving"
-          :owner-id="auth.user?.id ?? null"
+          :current-user-id="auth.user?.id ?? null"
+          :project-members="board.members"
           :error="createError"
           @submit="handleCreateTask"
         />
@@ -81,7 +87,7 @@ import { useTaskStore } from "../stores/task";
 import { useTeamStore } from "../stores/team";
 import type { BoardColumnStatus } from "../types/project";
 import type { ProjectMember, ProjectRole } from "../types/project";
-import type { Subtask, TaskBoardCard, TaskCreatePayload, TaskUpdatePayload, WorkLogCreatePayload } from "../types/task";
+import type { Subtask, TaskBoardCard, TaskCreatePayload, TaskStatus, TaskUpdatePayload, WorkLogCreatePayload } from "../types/task";
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -100,6 +106,12 @@ const orderedColumns = computed(() =>
 );
 const managerCount = computed(
   () => board.value?.members.filter((member) => member.role === "PROJECT_MANAGER").length ?? 0
+);
+const isCurrentProjectManager = computed(
+  () =>
+    board.value?.members.some(
+      (member) => member.user.id === auth.user?.id && member.role === "PROJECT_MANAGER"
+    ) ?? false
 );
 const teamMembers = computed(() => (board.value ? teamStore.membersByTeam[board.value.project.team_id] ?? [] : []));
 
@@ -160,6 +172,27 @@ async function handleSaveTask(payload: TaskUpdatePayload) {
       taskDrawerRef.value?.setMessage("success", "任务已保存。");
     } catch (error) {
       taskDrawerRef.value?.setMessage("error", error instanceof Error ? error.message : "任务保存失败。");
+    }
+  }
+}
+
+async function handleChangeTaskStatus(status: TaskStatus, columnId: number | null) {
+  if (taskStore.activeTask) {
+    try {
+      await taskStore.changeTaskStatus(taskStore.activeTask.id, { status, column_id: columnId });
+      taskDrawerRef.value?.setMessage("success", "任务状态已更新。");
+    } catch (error) {
+      taskDrawerRef.value?.setMessage("error", error instanceof Error ? error.message : "任务状态更新失败。");
+    }
+  }
+}
+
+async function handleDeleteTask() {
+  if (taskStore.activeTask) {
+    try {
+      await taskStore.deleteTask(taskStore.activeTask.id);
+    } catch (error) {
+      taskDrawerRef.value?.setMessage("error", error instanceof Error ? error.message : "任务取消失败。");
     }
   }
 }

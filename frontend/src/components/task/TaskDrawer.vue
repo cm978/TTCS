@@ -28,6 +28,13 @@
         <a-form-item label="任务描述">
           <a-textarea v-model:value="basicForm.description" :rows="3" />
         </a-form-item>
+        <a-form-item label="负责人" required>
+          <a-select v-model:value="basicForm.owner_id" placeholder="选择任务负责人">
+            <a-select-option v-for="member in projectMembers" :key="member.user.id" :value="member.user.id">
+              {{ member.user.display_name || member.user.email }}
+            </a-select-option>
+          </a-select>
+        </a-form-item>
         <div class="form-grid">
           <a-form-item label="任务类型">
             <a-select v-model:value="basicForm.task_type">
@@ -56,8 +63,25 @@
           </label>
         </div>
         <p class="helper">每个任务最多 5 名参与者，Owner 会自动计入。</p>
-        <a-button type="primary" :loading="saving" @click="handleSaveBasics">保存任务</a-button>
+        <a-button type="primary" :loading="saving" :disabled="basicForm.title.trim().length < 2 || !basicForm.owner_id" @click="handleSaveBasics">保存任务</a-button>
       </div>
+
+      <section class="drawer-section">
+        <h3>任务流转</h3>
+        <p class="helper">这里只提供 Phase 3 执行态流转；待验收和完成由后续验收流程处理。</p>
+        <div class="action-row">
+          <a-button
+            v-for="action in phase3StatusActions"
+            :key="action.status"
+            type="primary"
+            :loading="saving"
+            @click="emit('change-status', action.status, action.columnId)"
+          >
+            {{ action.label }}
+          </a-button>
+          <span v-if="phase3StatusActions.length === 0" class="helper">当前状态暂无可执行流转。</span>
+        </div>
+      </section>
 
       <SubtaskChecklist
         :subtasks="task.subtasks"
@@ -100,6 +124,12 @@
         </article>
       </section>
 
+      <section v-if="isProjectManager" class="drawer-section danger-zone">
+        <h3>危险操作</h3>
+        <p class="helper">取消任务会执行软删除，历史日志和阻塞记录不会被物理删除。</p>
+        <a-button danger :loading="saving" @click="emit('delete-task')">取消任务</a-button>
+      </section>
+
       <a-button block @click="goDetail">打开完整详情</a-button>
     </div>
   </a-drawer>
@@ -109,23 +139,37 @@
 import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
+import type { BoardColumn } from "../../types/project";
+import type { ProjectMember } from "../../types/project";
 import type { Subtask, TaskDetail, TaskPriority, TaskStatus, TaskType, WorkLog, WorkLogCreatePayload } from "../../types/task";
 import SubtaskChecklist from "./SubtaskChecklist.vue";
 import WorkLogForm from "./WorkLogForm.vue";
 
-const props = defineProps<{ open: boolean; task: TaskDetail | null; loading: boolean; saving: boolean; error: string | null }>();
+const props = defineProps<{
+  open: boolean;
+  task: TaskDetail | null;
+  loading: boolean;
+  saving: boolean;
+  error: string | null;
+  projectMembers: ProjectMember[];
+  boardColumns: BoardColumn[];
+  isProjectManager: boolean;
+}>();
 const emit = defineEmits<{
   "update:open": [value: boolean];
-  "save-basics": [payload: { title: string; description: string | null; task_type: TaskType; priority: TaskPriority; start_date?: string | null; due_date: string | null }];
+  "save-basics": [payload: { title: string; description: string | null; task_type: TaskType; priority: TaskPriority; owner_id: number; start_date?: string | null; due_date: string | null }];
+  "change-status": [status: TaskStatus, columnId: number | null];
   "add-subtask": [title: string];
   "toggle-subtask": [subtask: Subtask, isCompleted: boolean];
   "create-work-log": [payload: WorkLogCreatePayload];
   "resolve-blocker": [logId: number, note: string];
+  "delete-task": [];
 }>();
 const router = useRouter();
 const basicForm = reactive({
   title: "",
   description: "",
+  owner_id: null as number | null,
   task_type: "GENERAL" as TaskType,
   priority: "MEDIUM" as TaskPriority,
   start_date: "",
@@ -146,6 +190,19 @@ const acceptanceHint = computed(() => {
   if (props.task.status === "IN_PROGRESS" || props.task.status === "REJECTED") return "可提交验收";
   return "待补证据";
 });
+const inProgressColumn = computed(() => props.boardColumns.find((column) => column.status === "IN_PROGRESS"));
+const phase3StatusActions = computed(() => {
+  if (!props.task || !inProgressColumn.value) {
+    return [];
+  }
+  if (props.task.status === "TODO") {
+    return [{ label: "开始任务", status: "IN_PROGRESS" as TaskStatus, columnId: inProgressColumn.value.id }];
+  }
+  if (props.task.status === "REJECTED") {
+    return [{ label: "重新处理", status: "IN_PROGRESS" as TaskStatus, columnId: inProgressColumn.value.id }];
+  }
+  return [];
+});
 
 watch(
   () => props.task,
@@ -155,6 +212,7 @@ watch(
     }
     basicForm.title = task.title;
     basicForm.description = task.description ?? "";
+    basicForm.owner_id = task.owner_id;
     basicForm.task_type = task.task_type;
     basicForm.priority = task.priority;
     basicForm.start_date = "";
@@ -165,8 +223,13 @@ watch(
 );
 
 function handleSaveBasics() {
+  if (!basicForm.owner_id) {
+    setMessage("error", "请选择任务负责人。");
+    return;
+  }
   emit("save-basics", {
     ...basicForm,
+    owner_id: basicForm.owner_id,
     description: basicForm.description || null,
     start_date: basicForm.start_date || null,
     due_date: basicForm.due_date || null
@@ -224,7 +287,8 @@ function typeLabel(type: TaskType) {
 }
 
 .chip-row,
-.form-grid {
+.form-grid,
+.action-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -281,6 +345,13 @@ function typeLabel(type: TaskType) {
   border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+}
+
+.danger-zone {
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 35%, var(--color-border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-danger) 6%, var(--color-surface));
 }
 
 .acceptance-hint {
