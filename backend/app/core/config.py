@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 1440
     backend_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    upload_dir: str = "storage/uploads"
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -22,4 +23,3 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-
