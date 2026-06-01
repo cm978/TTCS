@@ -6,11 +6,17 @@ from sqlalchemy import select
 
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
+from app.models.acceptance import CodeEvidence, TaskAttachment
 from app.models.project import Project
-from app.models.task import Task
+from app.models.task import Task, TaskStatus
 from app.models.team import Team
+from app.schemas.acceptance import AcceptanceReviewRequest, AcceptanceSubmitRequest
 from app.schemas.auth import RegisterRequest
+from app.services.acceptance_review_service import AcceptanceReviewService
+from app.services.acceptance_submission_service import AcceptanceSubmissionService
+from app.services.attachment_service import AttachmentService
 from app.services.auth_service import AuthService, DuplicateEmailError
+from app.services.code_evidence_service import CodeEvidenceService
 from app.services.project_service import ProjectService
 from app.services.task_service import TaskService
 from app.services.team_service import DuplicateTeamError, TeamService
@@ -100,6 +106,204 @@ def main() -> None:
                 ),
             )
             print("Created local Phase 3 task/work-log/blocker demo data")
+
+        if os.getenv("DEMO_PHASE4_ACCEPTANCE", "").lower() in {"1", "true", "yes"}:
+            seed_phase4_acceptance_scenarios(db, user, project)
+
+
+def seed_phase4_acceptance_scenarios(db, user, project: Project) -> None:
+    task_service = TaskService(db)
+    work_logs = WorkLogService(db)
+    attachments = AttachmentService(db)
+    code_evidence = CodeEvidenceService(db)
+    submissions = AcceptanceSubmissionService(db)
+    reviews = AcceptanceReviewService(db)
+
+    blocked = _ensure_task(task_service, user, project.id, "Phase 4 blocked gate demo", "GENERAL")
+    _ensure_in_progress(task_service, user, blocked.id)
+    if not blocked.is_blocked:
+        work_logs.create_work_log(
+            user,
+            blocked.id,
+            payload(
+                work_date=date.today(),
+                hours=1,
+                content="Demonstrate BLOCKER_UNRESOLVED acceptance gate.",
+                work_type="DEMO",
+                is_blocked=True,
+                blocked_reason="Waiting for acceptance demo unblock",
+            ),
+        )
+
+    general = _ensure_task(task_service, user, project.id, "Phase 4 general acceptance demo", "GENERAL")
+    _ensure_in_progress(task_service, user, general.id)
+    _ensure_work_log(work_logs, user, general.id, "General task evidence ready for acceptance.")
+    if not _has_submission(db, general.id):
+        submissions.submit(general.id, AcceptanceSubmitRequest(summary="General task ready for Review", evidence=[]), user)
+        reviews.review(general.id, AcceptanceReviewRequest(result="APPROVED"), user)
+
+    document = _ensure_task(task_service, user, project.id, "Phase 4 document evidence demo", "DOCUMENT")
+    _ensure_in_progress(task_service, user, document.id)
+    _ensure_work_log(work_logs, user, document.id, "Document task prepared for acceptance.")
+    attachment = _ensure_attachment(attachments, user, document.id, "phase-4-demo-document.txt")
+    if not _has_submission(db, document.id):
+        submissions.submit(
+            document.id,
+            AcceptanceSubmitRequest(
+                summary="Document task ready for Review",
+                evidence=[{"source_type": "ATTACHMENT", "source_id": attachment.id}],
+            ),
+            user,
+        )
+
+    code = _ensure_task(task_service, user, project.id, "Phase 4 code evidence demo", "CODE")
+    _ensure_in_progress(task_service, user, code.id)
+    _ensure_work_log(work_logs, user, code.id, "Code task prepared for acceptance.")
+    _ensure_code_evidence(
+        code_evidence,
+        user,
+        code.id,
+        "CODE_REVIEW",
+        "CR-open-comments",
+        "Review with unresolved comments",
+        "CHANGES_REQUESTED",
+        2,
+        {"demo": "gate-failure"},
+    )
+    clean_review = _ensure_code_evidence(
+        code_evidence,
+        user,
+        code.id,
+        "CODE_REVIEW",
+        "CR-clean",
+        "Review approved with zero comments",
+        "APPROVED",
+        0,
+        {"demo": "gate-pass"},
+    )
+    if not _has_submission(db, code.id):
+        submissions.submit(
+            code.id,
+            AcceptanceSubmitRequest(
+                summary="Code task ready for Review",
+                evidence=[{"source_type": "CODE_REVIEW", "source_id": clean_review.id}],
+            ),
+            user,
+        )
+        reviews.review(code.id, AcceptanceReviewRequest(result="NEEDS_EVIDENCE", comment="Please attach final demo proof"), user)
+
+    rejected = _ensure_task(task_service, user, project.id, "Phase 4 rejected resubmission demo", "CODE")
+    _ensure_in_progress(task_service, user, rejected.id)
+    _ensure_work_log(work_logs, user, rejected.id, "Rejected task prepared for first Review.")
+    rejected_evidence = _ensure_code_evidence(
+        code_evidence,
+        user,
+        rejected.id,
+        "COMMIT",
+        "demo-resubmit",
+        "Resubmission commit",
+        "RECORDED",
+        None,
+        {"demo": "resubmission"},
+    )
+    if not _has_submission(db, rejected.id):
+        submissions.submit(
+            rejected.id,
+            AcceptanceSubmitRequest(
+                summary="First submission for rejection demo",
+                evidence=[{"source_type": "COMMIT", "source_id": rejected_evidence.id}],
+            ),
+            user,
+        )
+        reviews.review(rejected.id, AcceptanceReviewRequest(result="REJECTED", comment="Needs clearer demo evidence"), user)
+        task_service.change_status(user, rejected.id, TaskStatus.IN_PROGRESS.value)
+        submissions.submit(
+            rejected.id,
+            AcceptanceSubmitRequest(
+                summary="Resubmitted with clearer evidence",
+                evidence=[{"source_type": "COMMIT", "source_id": rejected_evidence.id}],
+            ),
+            user,
+        )
+
+    print("Created local Phase 4 acceptance demo scenarios")
+
+
+def _ensure_task(task_service: TaskService, user, project_id: int, title: str, task_type: str) -> Task:
+    existing = task_service.db.scalar(select(Task).where(Task.project_id == project_id, Task.title == title))
+    if existing is not None:
+        return existing
+    return task_service.create_task(
+        user,
+        project_id,
+        payload(
+            title=title,
+            description="Local Phase 4 acceptance demo scenario.",
+            owner_id=user.id,
+            participant_ids=[],
+            task_type=task_type,
+            priority="HIGH",
+            labels=["demo", "phase-4"],
+        ),
+    )
+
+
+def _ensure_in_progress(task_service: TaskService, user, task_id: int) -> None:
+    task = task_service.db.get(Task, task_id)
+    if task is not None and task.status in {TaskStatus.TODO.value, TaskStatus.REJECTED.value}:
+        task_service.change_status(user, task_id, TaskStatus.IN_PROGRESS.value)
+
+
+def _ensure_work_log(work_logs: WorkLogService, user, task_id: int, content: str) -> None:
+    if not work_logs.list_task_logs(user, task_id):
+        work_logs.create_work_log(user, task_id, payload(work_date=date.today(), hours=1, content=content, work_type="DEMO"))
+
+
+def _ensure_attachment(attachments: AttachmentService, user, task_id: int, filename: str) -> TaskAttachment:
+    for attachment in attachments.list_task_attachments(user, task_id):
+        if attachment.filename == filename:
+            return attachment
+    return attachments.upload_task_attachment(
+        user,
+        task_id,
+        filename,
+        "text/plain",
+        b"Phase 4 document evidence demo",
+    )
+
+
+def _ensure_code_evidence(
+    code_evidence: CodeEvidenceService,
+    user,
+    task_id: int,
+    evidence_type: str,
+    identifier: str,
+    title: str,
+    status: str,
+    unresolved_comment_count: int | None,
+    metadata: dict,
+) -> CodeEvidence:
+    for evidence in code_evidence.list_task_code_evidence(user, task_id):
+        if evidence.evidence_type == evidence_type and evidence.identifier == identifier:
+            return evidence
+    return code_evidence.create_code_evidence(
+        user,
+        task_id,
+        payload(
+            evidence_type=evidence_type,
+            identifier=identifier,
+            title=title,
+            status=status,
+            unresolved_comment_count=unresolved_comment_count,
+            metadata=metadata,
+        ),
+    )
+
+
+def _has_submission(db, task_id: int) -> bool:
+    from app.models.acceptance import AcceptanceSubmission
+
+    return db.scalar(select(AcceptanceSubmission.id).where(AcceptanceSubmission.task_id == task_id)) is not None
 
 
 if __name__ == "__main__":

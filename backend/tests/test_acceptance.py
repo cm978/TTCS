@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from uuid import uuid4
+import inspect as py_inspect
 
 import pytest
 from pydantic import ValidationError
@@ -44,6 +45,7 @@ from app.services.team_service import TeamService
 from app.services.work_log_service import WorkLogService
 from tests.test_task_execution import add_project_member_direct
 from tests.test_team_project import make_user, payload
+from app.scripts.seed_demo_user import seed_phase4_acceptance_scenarios
 
 
 def make_acceptance_project(db_session):
@@ -734,3 +736,16 @@ def test_acceptance_review_api_approve_reject_supplement_and_history(client):
     assert history.json()[0]["reviews"][0]["comment"] == "Please provide demo screenshot"
     assert history.json()[0]["gate_snapshot"]["can_submit"] is True
     assert history.json()[0]["evidence"][0]["metadata"]
+
+
+def test_phase4_demo_seed_uses_acceptance_services_and_stays_in_scope():
+    source = py_inspect.getsource(seed_phase4_acceptance_scenarios)
+    assert "AcceptanceSubmissionService" in source
+    assert "AcceptanceReviewService" in source
+    assert "AttachmentService" in source
+    assert "CodeEvidenceService" in source
+    assert "CR-open-comments" in source
+    assert "CR-clean" in source
+    assert "github" not in source.lower()
+    assert "gitlab" not in source.lower()
+    assert "ai review" not in source.lower()
