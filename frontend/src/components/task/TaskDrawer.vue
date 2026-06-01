@@ -13,6 +13,10 @@
         <a-tag>{{ typeLabel(task.task_type) }}</a-tag>
         <a-tag v-if="task.is_blocked" color="warning">阻塞中</a-tag>
       </div>
+      <section class="acceptance-hint">
+        <strong>{{ acceptanceHint }}</strong>
+        <a-button @click="goDetail">打开验收详情</a-button>
+      </section>
 
       <div class="task-form">
         <a-alert v-if="actionMessage" :type="actionMessage.type" show-icon class="drawer-alert">
@@ -135,6 +139,13 @@ const actionMessage = ref<{ type: "success" | "error"; text: string } | null>(nu
 const unresolvedBlockers = computed<WorkLog[]>(() =>
   (props.task?.work_logs ?? []).filter((log) => log.is_blocked && !log.resolved_at && !log.deleted_at)
 );
+const acceptanceHint = computed(() => {
+  if (!props.task) return "待补证据";
+  if (props.task.is_blocked) return "存在未解除阻塞";
+  if (props.task.status === "IN_REVIEW") return "待 Owner/项目经理验收";
+  if (props.task.status === "IN_PROGRESS" || props.task.status === "REJECTED") return "可提交验收";
+  return "待补证据";
+});
 
 watch(
   () => props.task,
@@ -270,5 +281,21 @@ function typeLabel(type: TaskType) {
   border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+}
+
+.acceptance-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-review) 30%, var(--color-border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-review) 7%, var(--color-surface));
+}
+
+.acceptance-hint strong {
+  color: var(--color-text);
 }
 </style>

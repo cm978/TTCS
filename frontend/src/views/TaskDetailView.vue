@@ -28,6 +28,9 @@
               <li v-for="subtask in task.subtasks" :key="subtask.id">{{ subtask.is_completed ? "已完成" : "未完成" }} · {{ subtask.title }}</li>
             </ul>
           </section>
+          <section class="detail-section acceptance-workspace">
+            <AcceptancePanel :task="task" :current-user-id="auth.user?.id ?? null" :is-project-manager="isProjectManager" @changed="loadTask" />
+          </section>
           <section class="detail-section">
             <h2>工作日志历史</h2>
             <p v-if="task.work_logs.length === 0">还没有工作日志</p>
@@ -49,16 +52,28 @@
 import { computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import AcceptancePanel from "../components/acceptance/AcceptancePanel.vue";
 import BlockerTimeline from "../components/task/BlockerTimeline.vue";
 import AppLayout from "../layouts/AppLayout.vue";
+import { useAuthStore } from "../stores/auth";
+import { useProjectStore } from "../stores/project";
 import { useTaskStore } from "../stores/task";
 import type { TaskStatus, TaskType } from "../types/task";
 
 const route = useRoute();
 const router = useRouter();
 const taskStore = useTaskStore();
+const projectStore = useProjectStore();
+const auth = useAuthStore();
 const taskId = computed(() => Number(route.params.taskId));
 const task = computed(() => taskStore.activeTask);
+const isProjectManager = computed(() => {
+  const currentUserId = auth.user?.id;
+  if (!task.value || !currentUserId) return false;
+  return (projectStore.membersByProject[task.value.project_id] ?? []).some(
+    (member) => member.user.id === currentUserId && member.role === "PROJECT_MANAGER"
+  );
+});
 
 function statusLabel(status: TaskStatus) {
   return { TODO: "待办", IN_PROGRESS: "进行中", IN_REVIEW: "待验收", REJECTED: "打回修改", DONE: "已完成", CLOSED: "已关闭", DELETED: "已删除" }[status];
@@ -68,8 +83,9 @@ function typeLabel(type: TaskType) {
   return { GENERAL: "普通", DOCUMENT: "文档", CODE: "代码" }[type];
 }
 
-function loadTask() {
-  void taskStore.loadTaskDetail(taskId.value);
+async function loadTask() {
+  const loaded = await taskStore.loadTaskDetail(taskId.value);
+  void projectStore.loadProjectMembers(loaded.project_id);
 }
 
 function goBoard() {
@@ -139,6 +155,10 @@ li {
 .log-row {
   display: grid;
   gap: 10px;
+}
+
+.acceptance-workspace {
+  grid-column: 1 / -1;
 }
 
 .log-row {
