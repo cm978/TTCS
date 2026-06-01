@@ -19,11 +19,16 @@ from app.db.base import Base
 from app.deps import get_db
 from app.main import create_app
 from app.models import (  # noqa: F401
+    AcceptanceEvidence,
+    AcceptanceReview,
+    AcceptanceSubmission,
     BoardColumn,
+    CodeEvidence,
     Project,
     ProjectMember,
     Subtask,
     Task,
+    TaskAttachment,
     TaskDependency,
     TaskParticipant,
     Team,

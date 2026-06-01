@@ -1,3 +1,14 @@
+from app.models.acceptance import (
+    AcceptanceEvidence,
+    AcceptanceEvidenceType,
+    AcceptanceReview,
+    AcceptanceReviewResult,
+    AcceptanceSubmission,
+    AcceptanceSubmissionStatus,
+    CodeEvidence,
+    CodeEvidenceType,
+    TaskAttachment,
+)
 from app.models.project import BoardColumn, BoardColumnStatus, Project, ProjectMember, ProjectRole
 from app.models.task import (
     Subtask,
@@ -14,13 +25,22 @@ from app.models.team import Team, TeamInvitation, TeamInvitationStatus, TeamMemb
 from app.models.user import User
 
 __all__ = [
+    "AcceptanceEvidence",
+    "AcceptanceEvidenceType",
+    "AcceptanceReview",
+    "AcceptanceReviewResult",
+    "AcceptanceSubmission",
+    "AcceptanceSubmissionStatus",
     "BoardColumn",
     "BoardColumnStatus",
+    "CodeEvidence",
+    "CodeEvidenceType",
     "Project",
     "ProjectMember",
     "ProjectRole",
     "Subtask",
     "Task",
+    "TaskAttachment",
     "TaskDependency",
     "TaskParticipant",
     "TaskParticipantRole",
