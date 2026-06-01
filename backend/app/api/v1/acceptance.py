@@ -7,6 +7,9 @@ from app.models.user import User
 from app.schemas.acceptance import (
     AcceptanceEvidencePublic,
     AcceptanceGateResult,
+    AcceptanceReviewPublic,
+    AcceptanceReviewRequest,
+    AcceptanceReviewResponse,
     AcceptanceSubmissionPublic,
     AcceptanceSubmissionResponse,
     AcceptanceSubmitRequest,
@@ -16,6 +19,7 @@ from app.schemas.acceptance import (
 )
 from app.schemas.team import ActionResponse
 from app.services.acceptance_gate_service import AcceptanceGateFailedError, AcceptanceGateService
+from app.services.acceptance_review_service import AcceptanceReviewConflictError, AcceptanceReviewService
 from app.services.acceptance_submission_service import AcceptanceSubmissionConflictError, AcceptanceSubmissionService
 from app.services.attachment_service import AttachmentService, AttachmentValidationError
 from app.services.code_evidence_service import CodeEvidenceService, CodeEvidenceValidationError
@@ -30,7 +34,7 @@ def _acceptance_error(exc: ValueError) -> HTTPException:
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
     if isinstance(exc, DomainNotFoundError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    if isinstance(exc, AcceptanceSubmissionConflictError):
+    if isinstance(exc, (AcceptanceSubmissionConflictError, AcceptanceReviewConflictError)):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     if isinstance(exc, AcceptanceGateFailedError):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.result.model_dump(mode="json"))
@@ -89,6 +93,28 @@ def list_acceptance_submissions(
 ):
     try:
         return AcceptanceSubmissionService(db).list_submissions(task_id, current_user)
+    except ValueError as exc:
+        raise _acceptance_error(exc) from exc
+
+
+@router.post("/tasks/{task_id}/acceptance-reviews", response_model=AcceptanceReviewResponse, status_code=status.HTTP_201_CREATED)
+def review_acceptance(
+    task_id: int,
+    payload: AcceptanceReviewRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        review = AcceptanceReviewService(db).review(task_id, payload, current_user)
+        task_status = "IN_REVIEW"
+        if payload.result == "APPROVED":
+            task_status = "DONE"
+        elif payload.result == "REJECTED":
+            task_status = "REJECTED"
+        return AcceptanceReviewResponse(
+            **AcceptanceReviewPublic.model_validate(review).model_dump(),
+            task_status=task_status,
+        )
     except ValueError as exc:
         raise _acceptance_error(exc) from exc
 

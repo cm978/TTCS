@@ -168,6 +168,10 @@ class AcceptanceReviewPublic(BaseModel):
     created_at: datetime
 
 
+class AcceptanceReviewResponse(AcceptanceReviewPublic):
+    task_status: Literal["TODO", "IN_PROGRESS", "IN_REVIEW", "REJECTED", "DONE", "CLOSED", "DELETED"]
+
+
 class AcceptanceSubmissionPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
