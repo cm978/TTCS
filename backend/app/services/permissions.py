@@ -104,6 +104,14 @@ def ensure_task_owner_or_project_manager(db: Session, actor: User, task_id: int)
     raise PermissionDeniedError("Task Owner or project manager required")
 
 
+def ensure_acceptance_submitter(db: Session, actor: User, task_id: int) -> Task:
+    return ensure_task_participant_or_owner(db, actor, task_id)
+
+
+def ensure_acceptance_reviewer(db: Session, actor: User, task_id: int) -> Task:
+    return ensure_task_owner_or_project_manager(db, actor, task_id)
+
+
 def ensure_task_participant_or_owner(db: Session, actor: User, task_id: int) -> Task:
     task = ensure_task_visible(db, actor, task_id)
     if task.owner_id == actor.id:
