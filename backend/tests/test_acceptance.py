@@ -16,9 +16,13 @@ from app.models.acceptance import (
     TaskAttachment,
 )
 from app.models.project import ProjectMember, ProjectRole
-from app.models.task import TaskParticipant, TaskStatus, TaskType, WorkLog
+from app.models.task import Subtask, TaskParticipant, TaskStatus, TaskType, WorkLog
 from app.models.team import TeamMember, TeamRole
 from app.schemas.acceptance import AcceptanceReviewRequest, AcceptanceSubmitRequest, CodeEvidenceCreateRequest
+from app.services.acceptance_gate_service import AcceptanceGateFailedError, AcceptanceGateService
+from app.services.acceptance_submission_service import AcceptanceSubmissionConflictError, AcceptanceSubmissionService
+from app.services.attachment_service import AttachmentService
+from app.services.code_evidence_service import CodeEvidenceService
 from app.services.acceptance_state import (
     keep_in_review_for_supplement,
     move_to_done,
@@ -263,3 +267,282 @@ def test_acceptance_models_are_registered_in_test_metadata(db_session):
     assert "acceptance_submissions" in metadata_tables
     assert "acceptance_evidence" in metadata_tables
     assert "acceptance_reviews" in metadata_tables
+
+
+def test_attachment_and_code_evidence_services_enforce_access_and_soft_delete(db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path))
+    owner, _participant, _manager, outsider, project, task = make_acceptance_project(db_session)
+    TaskService(db_session).change_status(owner, task.id, TaskStatus.IN_PROGRESS.value)
+
+    attachment_service = AttachmentService(db_session)
+    attachment = attachment_service.upload_task_attachment(
+        owner,
+        task.id,
+        "../contract.pdf",
+        "application/pdf",
+        b"contract bytes",
+    )
+    assert attachment.filename == "contract.pdf"
+    assert attachment.storage_key.startswith(f"tasks/{task.id}/")
+    assert attachment.content_type == "application/pdf"
+    assert attachment.size_bytes == len(b"contract bytes")
+    assert attachment.task_id == task.id
+    assert attachment.project_id == project.id
+    assert attachment.uploaded_by_id == owner.id
+
+    with pytest.raises(PermissionDeniedError):
+        attachment_service.list_task_attachments(outsider, task.id)
+
+    with pytest.raises(PermissionDeniedError):
+        attachment_service.download_task_attachment(outsider, attachment.id)
+
+    deleted_attachment = attachment_service.soft_delete_task_attachment(owner, attachment.id)
+    assert deleted_attachment.deleted_at is not None
+
+    code_service = CodeEvidenceService(db_session)
+    for evidence_type in ("COMMIT", "PR", "CODE_REVIEW"):
+        evidence = code_service.create_code_evidence(
+            owner,
+            task.id,
+            payload(
+                evidence_type=evidence_type,
+                identifier=f"{evidence_type}-1",
+                title=f"{evidence_type} evidence",
+                reference_url="https://example.com/ref",
+                status="APPROVED",
+                unresolved_comment_count=0 if evidence_type == "CODE_REVIEW" else None,
+                metadata={"manual": True},
+            ),
+        )
+        assert evidence.evidence_type == evidence_type
+    review = db_session.query(CodeEvidence).filter_by(evidence_type=CodeEvidenceType.CODE_REVIEW.value).one()
+    assert review.unresolved_comment_count == 0
+
+
+def test_acceptance_gate_returns_structured_failures_by_task_type(db_session):
+    owner, _participant, _manager, _outsider, project, task = make_acceptance_project(db_session)
+    service = TaskService(db_session)
+    service.change_status(owner, task.id, TaskStatus.IN_PROGRESS.value)
+    gate = AcceptanceGateService(db_session).evaluate(task.id, owner, summary="Ready text")
+    failed = {check.code: check for check in gate.checks if not check.passed}
+    assert failed["WORK_LOG_REQUIRED"].action == "先填写工作日志"
+    assert failed["CODE_EVIDENCE_REQUIRED"].message == "代码任务需要 Commit、PR/MR 或代码审核证据"
+    assert all({"code", "passed", "message", "action"}.issubset(check.model_dump()) for check in gate.checks)
+
+    WorkLogService(db_session).create_work_log(
+        owner,
+        task.id,
+        payload(work_date=date.today(), hours=1, content="Implemented acceptance gate", is_blocked=True, blocked_reason="Waiting for reviewer"),
+    )
+    blocked_gate = AcceptanceGateService(db_session).evaluate(task.id, owner, summary="Ready for acceptance")
+    assert any(check.code == "BLOCKER_UNRESOLVED" and not check.passed for check in blocked_gate.checks)
+
+    document_task = service.create_task(
+        owner,
+        project.id,
+        payload(title="Document task", owner_id=owner.id, participant_ids=[], task_type=TaskType.DOCUMENT.value),
+    )
+    service.change_status(owner, document_task.id, TaskStatus.IN_PROGRESS.value)
+    WorkLogService(db_session).create_work_log(
+        owner,
+        document_task.id,
+        payload(work_date=date.today(), hours=1, content="Prepared document"),
+    )
+    document_gate = AcceptanceGateService(db_session).evaluate(document_task.id, owner, summary="Ready for acceptance")
+    assert any(check.code == "DOCUMENT_REQUIRED" and not check.passed for check in document_gate.checks)
+
+    clean_review = CodeEvidenceService(db_session).create_code_evidence(
+        owner,
+        task.id,
+        payload(
+            evidence_type=CodeEvidenceType.CODE_REVIEW.value,
+            identifier="CR-open",
+            title="Review with comments",
+            status="CHANGES_REQUESTED",
+            unresolved_comment_count=2,
+            metadata={},
+        ),
+    )
+    code_gate = AcceptanceGateService(db_session).evaluate(
+        task.id,
+        owner,
+        summary="Ready for acceptance",
+        selected_code_evidence_ids=[clean_review.id],
+    )
+    assert any(check.code == "CODE_REVIEW_COMMENTS_OPEN" and not check.passed for check in code_gate.checks)
+
+
+def test_acceptance_submission_is_transactional_and_snapshots_evidence(db_session):
+    owner, _participant, _manager, _outsider, project, task = make_acceptance_project(db_session)
+    service = TaskService(db_session)
+    service.change_status(owner, task.id, TaskStatus.IN_PROGRESS.value)
+
+    with pytest.raises(AcceptanceGateFailedError):
+        AcceptanceSubmissionService(db_session).submit(
+            task.id,
+            AcceptanceSubmitRequest(summary="Ready for acceptance", evidence=[]),
+            owner,
+        )
+    assert db_session.query(AcceptanceSubmission).count() == 0
+
+    WorkLogService(db_session).create_work_log(
+        owner,
+        task.id,
+        payload(work_date=date.today(), hours=1, content="Implemented code evidence path"),
+    )
+    db_session.add(Subtask(task_id=task.id, title="Write tests", is_completed=True, position=1))
+    code_evidence = CodeEvidenceService(db_session).create_code_evidence(
+        owner,
+        task.id,
+        payload(
+            evidence_type=CodeEvidenceType.COMMIT.value,
+            identifier="abc123",
+            title="Acceptance implementation",
+            status="MERGED",
+            unresolved_comment_count=None,
+            metadata={"branch": "main"},
+        ),
+    )
+
+    submission = AcceptanceSubmissionService(db_session).submit(
+        task.id,
+        AcceptanceSubmitRequest(
+            summary="Ready for acceptance",
+            evidence=[{"source_type": "COMMIT", "source_id": code_evidence.id}],
+        ),
+        owner,
+    )
+    db_session.refresh(task)
+    assert submission.status == AcceptanceSubmissionStatus.SUBMITTED.value
+    assert submission.gate_snapshot["can_submit"] is True
+    assert task.status == TaskStatus.IN_REVIEW.value
+    assert next(column for column in project.columns if column.id == task.column_id).status == TaskStatus.IN_REVIEW.value
+    assert db_session.query(AcceptanceEvidence).filter_by(submission_id=submission.id).count() >= 2
+
+    with pytest.raises(AcceptanceSubmissionConflictError):
+        AcceptanceSubmissionService(db_session).submit(
+            task.id,
+            AcceptanceSubmitRequest(
+                summary="Already in review",
+                evidence=[{"source_type": "COMMIT", "source_id": code_evidence.id}],
+            ),
+            owner,
+        )
+
+    move_to_rejected(task, resolve_acceptance_column(db_session, task, TaskStatus.REJECTED.value))
+    db_session.commit()
+    service.change_status(owner, task.id, TaskStatus.IN_PROGRESS.value)
+    second = AcceptanceSubmissionService(db_session).submit(
+        task.id,
+        AcceptanceSubmitRequest(
+            summary="Resubmitted after rejection",
+            evidence=[{"source_type": "COMMIT", "source_id": code_evidence.id}],
+        ),
+        owner,
+    )
+    assert second.id != submission.id
+    assert db_session.query(AcceptanceSubmission).count() == 2
+
+
+def create_acceptance_api_project(client):
+    from tests.test_task_execution import create_api_project
+    from tests.test_team_project import auth_headers, current_user_id
+
+    owner_headers, owner_id, _team_id, project_id = create_api_project(client)
+    return owner_headers, owner_id, project_id
+
+
+def test_acceptance_api_gate_evidence_and_submission_flow(client):
+    owner_headers, owner_id, project_id = create_acceptance_api_project(client)
+    task = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": "Acceptance API task", "owner_id": owner_id, "participant_ids": [], "task_type": "CODE"},
+        headers=owner_headers,
+    ).json()
+    task_id = task["id"]
+    client.patch(f"/api/v1/tasks/{task_id}/status", json={"status": "IN_PROGRESS"}, headers=owner_headers)
+
+    gate = client.get(f"/api/v1/tasks/{task_id}/acceptance-gate?summary=Ready%20text", headers=owner_headers)
+    assert gate.status_code == 200
+    assert any(check["code"] == "WORK_LOG_REQUIRED" for check in gate.json()["checks"])
+
+    failed_submit = client.post(
+        f"/api/v1/tasks/{task_id}/acceptance-submissions",
+        json={"summary": "Ready for acceptance", "evidence": []},
+        headers=owner_headers,
+    )
+    assert failed_submit.status_code == 400
+    assert failed_submit.json()["detail"]["can_submit"] is False
+
+    client.post(
+        f"/api/v1/tasks/{task_id}/work-logs",
+        json={"work_date": date.today().isoformat(), "hours": 1, "content": "Implemented API acceptance path"},
+        headers=owner_headers,
+    )
+    code_evidence = client.post(
+        f"/api/v1/tasks/{task_id}/code-evidence",
+        json={
+            "evidence_type": "COMMIT",
+            "identifier": "abc123",
+            "title": "Acceptance API commit",
+            "status": "MERGED",
+            "metadata": {"manual": True},
+        },
+        headers=owner_headers,
+    )
+    assert code_evidence.status_code == 201
+    code_id = code_evidence.json()["id"]
+    listed_code = client.get(f"/api/v1/tasks/{task_id}/code-evidence", headers=owner_headers)
+    assert listed_code.status_code == 200
+    assert listed_code.json()[0]["id"] == code_id
+
+    submitted = client.post(
+        f"/api/v1/tasks/{task_id}/acceptance-submissions",
+        json={"summary": "Ready for acceptance", "evidence": [{"source_type": "COMMIT", "source_id": code_id}]},
+        headers=owner_headers,
+    )
+    assert submitted.status_code == 201
+    assert submitted.json()["task_status"] == "IN_REVIEW"
+
+    history = client.get(f"/api/v1/tasks/{task_id}/acceptance-submissions", headers=owner_headers)
+    evidence = client.get(f"/api/v1/tasks/{task_id}/acceptance-evidence", headers=owner_headers)
+    assert history.status_code == 200
+    assert history.json()[0]["status"] == "SUBMITTED"
+    assert evidence.status_code == 200
+    assert evidence.json()
+
+
+def test_acceptance_api_attachment_routes_are_protected(client, tmp_path, monkeypatch):
+    from tests.test_team_project import auth_headers
+
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path))
+    owner_headers, owner_id, project_id = create_acceptance_api_project(client)
+    outsider_headers = auth_headers(client, "acceptance-api-outsider@example.com", "Outsider")
+    task = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": "Document API task", "owner_id": owner_id, "participant_ids": [], "task_type": "DOCUMENT"},
+        headers=owner_headers,
+    ).json()
+    task_id = task["id"]
+    client.patch(f"/api/v1/tasks/{task_id}/status", json={"status": "IN_PROGRESS"}, headers=owner_headers)
+
+    upload = client.post(
+        f"/api/v1/tasks/{task_id}/attachments",
+        files={"file": ("contract.pdf", b"contract bytes", "application/pdf")},
+        headers=owner_headers,
+    )
+    assert upload.status_code == 201
+    attachment_id = upload.json()["id"]
+    assert upload.json()["filename"] == "contract.pdf"
+
+    outsider_list = client.get(f"/api/v1/tasks/{task_id}/attachments", headers=outsider_headers)
+    outsider_download = client.get(f"/api/v1/tasks/{task_id}/attachments/{attachment_id}/download", headers=outsider_headers)
+    download = client.get(f"/api/v1/tasks/{task_id}/attachments/{attachment_id}/download", headers=owner_headers)
+    deleted = client.delete(f"/api/v1/tasks/{task_id}/attachments/{attachment_id}", headers=owner_headers)
+
+    assert outsider_list.status_code == 403
+    assert outsider_download.status_code == 403
+    assert download.status_code == 200
+    assert download.content == b"contract bytes"
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted_at"] is not None

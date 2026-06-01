@@ -370,7 +370,7 @@ def test_task_api_create_list_detail_subtask_work_log_and_blocker_flow(client):
     assert resolved.json()["resolved_by_id"] == owner_id
 
 
-def test_task_api_permissions_status_codes_and_no_acceptance_routes(client):
+def test_task_api_permissions_status_codes_and_acceptance_submission_route_exists(client):
     owner_headers, owner_id, team_id, project_id = create_api_project(client)
     member_headers = auth_headers(client, "api-member@example.com", "Member")
     outsider_headers = auth_headers(client, "api-outsider@example.com", "Outsider")
@@ -433,6 +433,7 @@ def test_task_api_permissions_status_codes_and_no_acceptance_routes(client):
     done = client.patch(f"/api/v1/tasks/{task_id}/status", json={"status": "DONE"}, headers=member_headers)
     deleted = client.delete(f"/api/v1/tasks/{task_id}", headers=owner_headers)
     acceptance_submission = client.post(f"/api/v1/tasks/{task_id}/acceptance-submissions", headers=owner_headers)
+    acceptance_gate = client.get(f"/api/v1/tasks/{task_id}/acceptance-gate", headers=owner_headers)
     acceptance_review = client.post(f"/api/v1/tasks/{task_id}/acceptance-reviews", headers=owner_headers)
 
     assert add_project_member.status_code == 201
@@ -452,5 +453,6 @@ def test_task_api_permissions_status_codes_and_no_acceptance_routes(client):
     assert forbidden_delete.status_code == 403
     assert done.status_code == 400
     assert deleted.status_code == 200
-    assert acceptance_submission.status_code == 404
+    assert acceptance_submission.status_code == 422
+    assert acceptance_gate.status_code == 404
     assert acceptance_review.status_code == 404

@@ -184,6 +184,10 @@ class AcceptanceSubmissionPublic(BaseModel):
     reviews: list[AcceptanceReviewPublic] = Field(default_factory=list)
 
 
+class AcceptanceSubmissionResponse(AcceptanceSubmissionPublic):
+    task_status: Literal["TODO", "IN_PROGRESS", "IN_REVIEW", "REJECTED", "DONE", "CLOSED", "DELETED"]
+
+
 class AcceptanceTimelineResponse(BaseModel):
     task_id: int
     submissions: list[AcceptanceSubmissionPublic] = Field(default_factory=list)
