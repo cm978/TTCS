@@ -3,14 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: ready_for_next_phase
-last_updated: 2026-06-01T00:00:00.000+08:00
+last_updated: "2026-06-01T13:50:59.948Z"
 progress:
   total_phases: 6
   completed_phases: 3
-  total_plans: 16
+  total_plans: 21
   completed_plans: 16
   percent: 50
-stopped_at: Phase 03 UAT retest passed (10/10) — ready to start Phase 4
 ---
 
 # GSD State: TTCS
@@ -46,7 +45,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-17)
 | 1 | 应用基础与认证骨架 | Executed | 100% |
 | 2 | 团队、项目与基础看板 | Executed | 100% |
 | 3 | 任务执行、日志与阻塞闭环 | Executed | 100% |
-| 4 | 证据门禁与人工验收核心 | Pending | 0% |
+| 4 | 证据门禁与人工验收核心 | Planned | 0% |
 | 5 | 工作台、通知与项目报表 | Pending | 0% |
 | 6 | MVP 验证、质量收口与演示准备 | Pending | 0% |
 
@@ -68,7 +67,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-17)
 
 ## Next Step
 
-Run `$gsd-discuss-phase 4` to start the evidence gate and human review phase.
+Run `$gsd-execute-phase 4` to implement the evidence gate and human review phase.
 
 ---
-*Last updated: 2026-06-01 after Phase 3 UAT retest passed*
+*Last updated: 2026-06-01 after Phase 4 planning*
