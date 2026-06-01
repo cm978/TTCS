@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_verify
-last_updated: 2026-05-19T00:54:10.000Z
+status: ready_for_next_phase
+last_updated: 2026-06-01T00:00:00.000+08:00
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 16
   completed_plans: 16
   percent: 50
-stopped_at: Phase 03 retest fixes executed (7/7) — ready to rerun verify-work 3
+stopped_at: Phase 03 UAT retest passed (10/10) — ready to start Phase 4
 ---
 
 # GSD State: TTCS
@@ -20,7 +20,7 @@ stopped_at: Phase 03 retest fixes executed (7/7) — ready to rerun verify-work 
 See: `.planning/PROJECT.md` (updated 2026-05-17)
 
 **Core value:** 只有当可追溯证据和人工验收共同证明工作可交付时，任务才能进入完成状态。  
-**Current focus:** Phase 3 — UAT gap retest for task execution UX
+**Current focus:** Phase 4 — 证据门禁与人工验收核心
 
 ## Workflow Settings
 
@@ -68,7 +68,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-17)
 
 ## Next Step
 
-Run `$gsd-verify-work 3` to retest Phase 3 task controls and the team/project/board navigation path.
+Run `$gsd-discuss-phase 4` to start the evidence gate and human review phase.
 
 ---
-*Last updated: 2026-05-19 after Phase 3 retest gap fixes*
+*Last updated: 2026-06-01 after Phase 3 UAT retest passed*
