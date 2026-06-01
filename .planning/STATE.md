@@ -8,7 +8,7 @@ progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 21
-  completed_plans: 18
+  completed_plans: 19
   percent: 50
 ---
 
@@ -45,7 +45,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-17)
 | 1 | 应用基础与认证骨架 | Executed | 100% |
 | 2 | 团队、项目与基础看板 | Executed | 100% |
 | 3 | 任务执行、日志与阻塞闭环 | Executed | 100% |
-| 4 | 证据门禁与人工验收核心 | In Progress | 40% |
+| 4 | 证据门禁与人工验收核心 | In Progress | 60% |
 | 5 | 工作台、通知与项目报表 | Pending | 0% |
 | 6 | MVP 验证、质量收口与演示准备 | Pending | 0% |
 
@@ -67,7 +67,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-17)
 
 ## Next Step
 
-Continue `$gsd-execute-phase 4` from Wave 3.
+Continue `$gsd-execute-phase 4` from Wave 4.
 
 ---
-*Last updated: 2026-06-01 after Phase 4 Wave 2*
+*Last updated: 2026-06-01 after Phase 4 Wave 3*
