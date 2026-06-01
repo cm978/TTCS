@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -20,6 +21,7 @@ from app.models.task import Subtask, TaskParticipant, TaskStatus, TaskType, Work
 from app.models.team import TeamMember, TeamRole
 from app.schemas.acceptance import AcceptanceReviewRequest, AcceptanceSubmitRequest, CodeEvidenceCreateRequest
 from app.services.acceptance_gate_service import AcceptanceGateFailedError, AcceptanceGateService
+from app.services.acceptance_review_service import AcceptanceReviewService
 from app.services.acceptance_submission_service import AcceptanceSubmissionConflictError, AcceptanceSubmissionService
 from app.services.attachment_service import AttachmentService
 from app.services.code_evidence_service import CodeEvidenceService
@@ -45,12 +47,17 @@ from tests.test_team_project import make_user, payload
 
 
 def make_acceptance_project(db_session):
-    owner = make_user(db_session, "acceptance-owner@example.com")
-    participant = make_user(db_session, "acceptance-participant@example.com")
-    manager = make_user(db_session, "acceptance-manager@example.com")
-    outsider = make_user(db_session, "acceptance-outsider@example.com")
-    team = TeamService(db_session).create_team(owner, payload(name="Acceptance Team", description=None))
-    project = ProjectService(db_session).create_project(owner, team.id, payload(name="Acceptance Launch", description=None))
+    suffix = uuid4().hex[:8]
+    owner = make_user(db_session, f"acceptance-owner-{suffix}@example.com")
+    participant = make_user(db_session, f"acceptance-participant-{suffix}@example.com")
+    manager = make_user(db_session, f"acceptance-manager-{suffix}@example.com")
+    outsider = make_user(db_session, f"acceptance-outsider-{suffix}@example.com")
+    team = TeamService(db_session).create_team(owner, payload(name=f"Acceptance Team {suffix}", description=None))
+    project = ProjectService(db_session).create_project(
+        owner,
+        team.id,
+        payload(name=f"Acceptance Launch {suffix}", description=None),
+    )
     add_project_member_direct(db_session, project, participant)
     add_project_member_direct(db_session, project, manager, ProjectRole.PROJECT_MANAGER.value)
     task = TaskService(db_session).create_task(
@@ -117,7 +124,7 @@ def test_acceptance_schema_validation_contracts():
 
 def test_acceptance_submitter_and_reviewer_permissions(db_session):
     owner, participant, manager, outsider, project, task = make_acceptance_project(db_session)
-    team_admin = make_user(db_session, "acceptance-team-admin@example.com")
+    team_admin = make_user(db_session, f"acceptance-team-admin-{uuid4().hex[:8]}@example.com")
     db_session.add(TeamMember(team_id=project.team_id, user_id=team_admin.id, role=TeamRole.TEAM_ADMIN.value))
     db_session.commit()
 
@@ -546,3 +553,184 @@ def test_acceptance_api_attachment_routes_are_protected(client, tmp_path, monkey
     assert download.content == b"contract bytes"
     assert deleted.status_code == 200
     assert deleted.json()["deleted_at"] is not None
+
+
+def create_submitted_code_task(db_session, submitter=None):
+    owner, participant, manager, outsider, project, task = make_acceptance_project(db_session)
+    actor = submitter or owner
+    TaskService(db_session).change_status(owner, task.id, TaskStatus.IN_PROGRESS.value)
+    WorkLogService(db_session).create_work_log(
+        actor,
+        task.id,
+        payload(work_date=date.today(), hours=1, content="Prepared reviewable code evidence"),
+    )
+    code_evidence = CodeEvidenceService(db_session).create_code_evidence(
+        actor,
+        task.id,
+        payload(
+            evidence_type=CodeEvidenceType.CODE_REVIEW.value,
+            identifier="CR-approved",
+            title="Approved code review",
+            status="APPROVED",
+            unresolved_comment_count=0,
+            metadata={},
+        ),
+    )
+    submission = AcceptanceSubmissionService(db_session).submit(
+        task.id,
+        AcceptanceSubmitRequest(
+            summary="Ready for final Review",
+            evidence=[{"source_type": "CODE_REVIEW", "source_id": code_evidence.id}],
+        ),
+        actor,
+    )
+    db_session.refresh(task)
+    return owner, participant, manager, outsider, project, task, submission, code_evidence
+
+
+def test_acceptance_review_service_approval_rejection_and_supplement_transitions(db_session):
+    owner, participant, _manager, _outsider, _project, task, submission, code_evidence = create_submitted_code_task(db_session)
+    assert task.status == TaskStatus.IN_REVIEW.value
+    assert code_evidence.status == "APPROVED"
+
+    with pytest.raises(PermissionDeniedError):
+        AcceptanceReviewService(db_session).review(task.id, AcceptanceReviewRequest(result="APPROVED"), participant)
+
+    approved = AcceptanceReviewService(db_session).review(task.id, AcceptanceReviewRequest(result="APPROVED"), owner)
+    db_session.refresh(task)
+    db_session.refresh(submission)
+    assert approved.result == AcceptanceReviewResult.APPROVED.value
+    assert submission.status == AcceptanceSubmissionStatus.APPROVED.value
+    assert task.status == TaskStatus.DONE.value
+
+    with pytest.raises(InvalidTaskStatusTransitionError):
+        move_to_in_review(task, resolve_acceptance_column(db_session, task, TaskStatus.IN_REVIEW.value))
+
+    owner, _participant, manager, _outsider, _project, reject_task, reject_submission, _code = create_submitted_code_task(db_session)
+    rejected = AcceptanceReviewService(db_session).review(
+        reject_task.id,
+        AcceptanceReviewRequest(result="REJECTED", comment="Implementation needs more evidence"),
+        manager,
+    )
+    db_session.refresh(reject_task)
+    db_session.refresh(reject_submission)
+    assert rejected.result == AcceptanceReviewResult.REJECTED.value
+    assert reject_submission.status == AcceptanceSubmissionStatus.REJECTED.value
+    assert reject_task.status == TaskStatus.REJECTED.value
+
+    owner, _participant, _manager, _outsider, _project, supplement_task, supplement_submission, _code = create_submitted_code_task(
+        db_session
+    )
+    supplement = AcceptanceReviewService(db_session).review(
+        supplement_task.id,
+        AcceptanceReviewRequest(result="NEEDS_EVIDENCE", comment="Please attach final demo proof"),
+        owner,
+    )
+    db_session.refresh(supplement_task)
+    db_session.refresh(supplement_submission)
+    assert supplement.result == AcceptanceReviewResult.NEEDS_EVIDENCE.value
+    assert supplement_submission.status == AcceptanceSubmissionStatus.NEEDS_EVIDENCE.value
+    assert supplement_task.status == TaskStatus.IN_REVIEW.value
+
+
+def test_acceptance_review_comment_validation_and_resubmission_history(db_session):
+    owner, _participant, manager, _outsider, _project, task, _submission, code_evidence = create_submitted_code_task(db_session)
+
+    with pytest.raises(ValidationError):
+        AcceptanceReviewRequest(result="REJECTED", comment="short")
+
+    with pytest.raises(ValidationError):
+        AcceptanceReviewRequest(result="NEEDS_EVIDENCE", comment="short")
+
+    AcceptanceReviewService(db_session).review(
+        task.id,
+        AcceptanceReviewRequest(result="REJECTED", comment="Rejected with clear reason"),
+        manager,
+    )
+    db_session.refresh(task)
+    assert task.status == TaskStatus.REJECTED.value
+
+    TaskService(db_session).change_status(owner, task.id, TaskStatus.IN_PROGRESS.value)
+    resubmission = AcceptanceSubmissionService(db_session).submit(
+        task.id,
+        AcceptanceSubmitRequest(
+            summary="Resubmitted with requested proof",
+            evidence=[{"source_type": "CODE_REVIEW", "source_id": code_evidence.id}],
+        ),
+        owner,
+    )
+    assert resubmission.status == AcceptanceSubmissionStatus.SUBMITTED.value
+    assert db_session.query(AcceptanceSubmission).filter_by(task_id=task.id).count() == 2
+    assert db_session.query(AcceptanceReview).filter_by(task_id=task.id).count() == 1
+
+
+def submit_acceptance_api_task(client, owner_headers, owner_id, project_id, title):
+    task = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": title, "owner_id": owner_id, "participant_ids": [], "task_type": "CODE"},
+        headers=owner_headers,
+    ).json()
+    task_id = task["id"]
+    client.patch(f"/api/v1/tasks/{task_id}/status", json={"status": "IN_PROGRESS"}, headers=owner_headers)
+    client.post(
+        f"/api/v1/tasks/{task_id}/work-logs",
+        json={"work_date": date.today().isoformat(), "hours": 1, "content": "Prepared acceptance Review API"},
+        headers=owner_headers,
+    )
+    code_evidence = client.post(
+        f"/api/v1/tasks/{task_id}/code-evidence",
+        json={
+            "evidence_type": "CODE_REVIEW",
+            "identifier": f"CR-{task_id}",
+            "title": "Approved code review",
+            "status": "APPROVED",
+            "unresolved_comment_count": 0,
+        },
+        headers=owner_headers,
+    ).json()
+    client.post(
+        f"/api/v1/tasks/{task_id}/acceptance-submissions",
+        json={
+            "summary": "Ready for acceptance Review",
+            "evidence": [{"source_type": "CODE_REVIEW", "source_id": code_evidence["id"]}],
+        },
+        headers=owner_headers,
+    )
+    return task_id
+
+
+def test_acceptance_review_api_approve_reject_supplement_and_history(client):
+    owner_headers, owner_id, project_id = create_acceptance_api_project(client)
+
+    approved_task_id = submit_acceptance_api_task(client, owner_headers, owner_id, project_id, "Approve API task")
+    approved = client.post(
+        f"/api/v1/tasks/{approved_task_id}/acceptance-reviews",
+        json={"result": "APPROVED"},
+        headers=owner_headers,
+    )
+    assert approved.status_code == 201
+    assert approved.json()["task_status"] == "DONE"
+
+    rejected_task_id = submit_acceptance_api_task(client, owner_headers, owner_id, project_id, "Reject API task")
+    rejected = client.post(
+        f"/api/v1/tasks/{rejected_task_id}/acceptance-reviews",
+        json={"result": "REJECTED", "comment": "Needs implementation changes"},
+        headers=owner_headers,
+    )
+    assert rejected.status_code == 201
+    assert rejected.json()["task_status"] == "REJECTED"
+
+    supplement_task_id = submit_acceptance_api_task(client, owner_headers, owner_id, project_id, "Supplement API task")
+    supplement = client.post(
+        f"/api/v1/tasks/{supplement_task_id}/acceptance-reviews",
+        json={"result": "NEEDS_EVIDENCE", "comment": "Please provide demo screenshot"},
+        headers=owner_headers,
+    )
+    history = client.get(f"/api/v1/tasks/{supplement_task_id}/acceptance-submissions", headers=owner_headers)
+    assert supplement.status_code == 201
+    assert supplement.json()["task_status"] == "IN_REVIEW"
+    assert history.status_code == 200
+    assert history.json()[0]["status"] == "NEEDS_EVIDENCE"
+    assert history.json()[0]["reviews"][0]["comment"] == "Please provide demo screenshot"
+    assert history.json()[0]["gate_snapshot"]["can_submit"] is True
+    assert history.json()[0]["evidence"][0]["metadata"]

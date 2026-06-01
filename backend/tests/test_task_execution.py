@@ -455,4 +455,4 @@ def test_task_api_permissions_status_codes_and_acceptance_submission_route_exist
     assert deleted.status_code == 200
     assert acceptance_submission.status_code == 422
     assert acceptance_gate.status_code == 404
-    assert acceptance_review.status_code == 404
+    assert acceptance_review.status_code == 422
