@@ -49,6 +49,7 @@ class TaskUpdateRequest(BaseModel):
     priority: TaskPriorityValue | None = None
     due_date: date | None = None
     owner_id: int | None = None
+    keep_previous_owner_as_participant: bool = True
     column_id: int | None = None
     labels: list[str] | None = Field(default=None, max_length=12)
 

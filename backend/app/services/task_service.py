@@ -142,8 +142,13 @@ class TaskService:
         if _provided(payload, "labels") and _value(payload, "labels") is not None:
             task.labels = list(_value(payload, "labels") or [])
         if _provided(payload, "owner_id") and _value(payload, "owner_id") is not None:
+            previous_owner_id = task.owner_id
             owner_id = int(_value(payload, "owner_id"))
             self._ensure_project_member_user(task.project_id, owner_id)
+            if owner_id != previous_owner_id and _value(payload, "keep_previous_owner_as_participant", True) is False:
+                previous_owner_participant = self._find_participant(task.id, previous_owner_id)
+                if previous_owner_participant is not None and previous_owner_participant.removed_at is None:
+                    previous_owner_participant.removed_at = _now()
             task.owner_id = owner_id
             self._ensure_active_participant(task, owner_id)
         if _provided(payload, "column_id") and _value(payload, "column_id") is not None:

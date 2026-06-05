@@ -124,6 +124,7 @@ export interface TaskUpdatePayload {
   start_date?: string | null;
   due_date?: string | null;
   owner_id?: number;
+  keep_previous_owner_as_participant?: boolean;
   column_id?: number | null;
   labels?: string[];
 }

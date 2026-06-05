@@ -224,6 +224,122 @@ describe("task execution UI", () => {
     expect(wrapper.emitted("save-basics")).toBeUndefined();
   });
 
+  it("shows explicit owner handoff semantics only when owner changes", async () => {
+    const wrapper = shallowMount(TaskDrawer, {
+      props: {
+        open: true,
+        loading: false,
+        saving: false,
+        error: null,
+        task: { ...task, subtasks: [], dependencies: [], work_logs: [], column: null },
+        projectMembers,
+        boardColumns,
+        isProjectManager: true,
+        currentUserId: 7
+      },
+      global: {
+        stubs: {
+          "a-drawer": { template: "<div><slot name='title' /><slot /></div>" },
+          "a-alert": { template: "<div><slot name='message' /></div>" },
+          "a-form-item": { props: ["label", "extra"], template: "<label>{{ label }}<span>{{ extra }}</span><slot /></label>" },
+          "a-select": { template: "<div><slot /></div>" },
+          "a-select-option": { template: "<div><slot /></div>" },
+          "a-tag": { template: "<span><slot /></span>" },
+          "a-input": { template: "<input />" },
+          "a-textarea": { template: "<textarea />" },
+          "a-checkbox": { template: "<label><slot /></label>" },
+          "a-button": { template: "<button><slot /></button>" }
+        }
+      }
+    });
+
+    expect(wrapper.text()).not.toContain("负责人交接");
+
+    (wrapper.vm as unknown as { basicForm: { owner_id: number } }).basicForm.owner_id = 8;
+    await nextTick();
+
+    expect(wrapper.text()).toContain("负责人交接");
+    expect(wrapper.text()).toContain("默认不保留原负责人为参与者");
+    expect(wrapper.text()).toContain("保留原负责人为参与者");
+  });
+
+  it("emits owner handoff default as not keeping the previous owner", () => {
+    const wrapper = shallowMount(TaskDrawer, {
+      props: {
+        open: true,
+        loading: false,
+        saving: false,
+        error: null,
+        task: { ...task, subtasks: [], dependencies: [], work_logs: [], column: null },
+        projectMembers,
+        boardColumns,
+        isProjectManager: true,
+        currentUserId: 7
+      },
+      global: {
+        stubs: {
+          "a-drawer": { template: "<div><slot name='title' /><slot /></div>" },
+          "a-alert": { template: "<div><slot name='message' /></div>" },
+          "a-form-item": { props: ["label", "extra"], template: "<label>{{ label }}<span>{{ extra }}</span><slot /></label>" },
+          "a-select": { template: "<div><slot /></div>" },
+          "a-select-option": { template: "<div><slot /></div>" },
+          "a-tag": { template: "<span><slot /></span>" },
+          "a-input": { template: "<input />" },
+          "a-textarea": { template: "<textarea />" },
+          "a-checkbox": { template: "<label><slot /></label>" },
+          "a-button": { template: "<button><slot /></button>" }
+        }
+      }
+    });
+
+    (wrapper.vm as unknown as { basicForm: { owner_id: number }; handleSaveBasics: () => void }).basicForm.owner_id = 8;
+    (wrapper.vm as unknown as { handleSaveBasics: () => void }).handleSaveBasics();
+
+    expect(wrapper.emitted("save-basics")?.[0]?.[0]).toMatchObject({
+      owner_id: 8,
+      keep_previous_owner_as_participant: false
+    });
+  });
+
+  it("emits explicit owner handoff retention when selected", () => {
+    const wrapper = shallowMount(TaskDrawer, {
+      props: {
+        open: true,
+        loading: false,
+        saving: false,
+        error: null,
+        task: { ...task, subtasks: [], dependencies: [], work_logs: [], column: null },
+        projectMembers,
+        boardColumns,
+        isProjectManager: true,
+        currentUserId: 7
+      },
+      global: {
+        stubs: {
+          "a-drawer": { template: "<div><slot name='title' /><slot /></div>" },
+          "a-alert": { template: "<div><slot name='message' /></div>" },
+          "a-form-item": { props: ["label", "extra"], template: "<label>{{ label }}<span>{{ extra }}</span><slot /></label>" },
+          "a-select": { template: "<div><slot /></div>" },
+          "a-select-option": { template: "<div><slot /></div>" },
+          "a-tag": { template: "<span><slot /></span>" },
+          "a-input": { template: "<input />" },
+          "a-textarea": { template: "<textarea />" },
+          "a-checkbox": { template: "<label><slot /></label>" },
+          "a-button": { template: "<button><slot /></button>" }
+        }
+      }
+    });
+
+    (wrapper.vm as unknown as { basicForm: { owner_id: number }; keepPreviousOwnerAsParticipant: boolean; handleSaveBasics: () => void }).basicForm.owner_id = 8;
+    (wrapper.vm as unknown as { keepPreviousOwnerAsParticipant: boolean }).keepPreviousOwnerAsParticipant = true;
+    (wrapper.vm as unknown as { handleSaveBasics: () => void }).handleSaveBasics();
+
+    expect(wrapper.emitted("save-basics")?.[0]?.[0]).toMatchObject({
+      owner_id: 8,
+      keep_previous_owner_as_participant: true
+    });
+  });
+
   it("renders visible work-log form labels and helper copy", () => {
     const wrapper = shallowMount(WorkLogForm, {
       props: { saving: false },

@@ -38,6 +38,11 @@
             </a-select-option>
           </a-select>
         </a-form-item>
+        <section v-if="isOwnerChanging" class="handoff-panel" aria-label="负责人交接设置">
+          <strong>负责人交接</strong>
+          <p class="helper">默认不保留原负责人为参与者。保存后，原负责人将不再显示在参与者里。</p>
+          <a-checkbox v-model:checked="keepPreviousOwnerAsParticipant">保留原负责人为参与者</a-checkbox>
+        </section>
         <div class="form-grid">
           <a-form-item label="任务类型">
             <a-select v-model:value="basicForm.task_type" :disabled="!canEditBasics">
@@ -161,7 +166,18 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   "update:open": [value: boolean];
-  "save-basics": [payload: { title: string; description: string | null; task_type: TaskType; priority: TaskPriority; owner_id: number; start_date?: string | null; due_date: string | null }];
+  "save-basics": [
+    payload: {
+      title: string;
+      description: string | null;
+      task_type: TaskType;
+      priority: TaskPriority;
+      owner_id: number;
+      keep_previous_owner_as_participant: boolean;
+      start_date?: string | null;
+      due_date: string | null;
+    }
+  ];
   "change-status": [status: TaskStatus, columnId: number | null];
   "add-subtask": [title: string];
   "toggle-subtask": [subtask: Subtask, isCompleted: boolean];
@@ -183,6 +199,7 @@ const resolutionNotes = reactive<Record<number, string>>({});
 const workLogOpen = ref(false);
 const blockerOpen = ref(false);
 const updatingSubtaskId = ref<number | null>(null);
+const keepPreviousOwnerAsParticipant = ref(false);
 const actionMessage = ref<{ type: "success" | "error"; text: string } | null>(null);
 const unresolvedBlockers = computed<WorkLog[]>(() =>
   (props.task?.work_logs ?? []).filter((log) => log.is_blocked && !log.resolved_at && !log.deleted_at)
@@ -208,6 +225,7 @@ const phase3StatusActions = computed(() => {
   return [];
 });
 const canEditBasics = computed(() => Boolean(props.task && (props.isProjectManager || props.task.owner_id === props.currentUserId)));
+const isOwnerChanging = computed(() => Boolean(props.task && basicForm.owner_id !== null && basicForm.owner_id !== props.task.owner_id));
 
 watch(
   () => props.task,
@@ -222,6 +240,7 @@ watch(
     basicForm.priority = task.priority;
     basicForm.start_date = "";
     basicForm.due_date = task.due_date ?? "";
+    keepPreviousOwnerAsParticipant.value = false;
     actionMessage.value = null;
   },
   { immediate: true }
@@ -239,6 +258,7 @@ function handleSaveBasics() {
   emit("save-basics", {
     ...basicForm,
     owner_id: basicForm.owner_id,
+    keep_previous_owner_as_participant: isOwnerChanging.value ? keepPreviousOwnerAsParticipant.value : true,
     description: basicForm.description || null,
     start_date: basicForm.start_date || null,
     due_date: basicForm.due_date || null
@@ -326,6 +346,19 @@ function typeLabel(type: TaskType) {
 
 .drawer-alert {
   margin-bottom: 8px;
+}
+
+.handoff-panel {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+}
+
+.handoff-panel strong {
+  color: var(--color-text);
 }
 
 .field {

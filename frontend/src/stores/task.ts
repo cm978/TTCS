@@ -9,6 +9,7 @@ import {
   deleteTask as deleteTaskApi,
   getTaskDetail,
   listProjectTasks,
+  removeTaskParticipant,
   resolveBlocker as resolveBlockerApi,
   updateSubtask,
   updateTask as updateTaskApi,
@@ -179,6 +180,18 @@ export const useTaskStore = defineStore("task", {
     async addParticipant(taskId: number, userId: number) {
       await addTaskParticipant(taskId, userId);
       return this.loadTaskDetail(taskId);
+    },
+    async removeParticipant(taskId: number, userId: number) {
+      this.error = null;
+      try {
+        const participant = await removeTaskParticipant(taskId, userId);
+        const task = await this.loadTaskDetail(taskId);
+        await this.loadProjectTasks(task.project_id);
+        return participant;
+      } catch (error) {
+        this.error = taskError("参与者移除失败，请确认权限后重试。", error);
+        throw new Error(this.error);
+      }
     },
     async addSubtask(taskId: number, title: string): Promise<Subtask> {
       this.error = null;

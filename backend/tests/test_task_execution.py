@@ -140,6 +140,50 @@ def test_task_can_have_owner_as_sole_participant(db_session):
     assert participants[0].user_id == owner.id
 
 
+def test_owner_handoff_defaults_to_removing_previous_owner_participant(db_session):
+    owner, project = make_project(db_session)
+    new_owner = make_user(db_session, "new-owner@example.com")
+    add_project_member_direct(db_session, project, new_owner)
+    service = TaskService(db_session)
+    task = service.create_task(
+        owner,
+        project.id,
+        payload(title="Owner handoff", owner_id=owner.id, participant_ids=[]),
+    )
+
+    updated = service.update_task(
+        owner,
+        task.id,
+        payload(owner_id=new_owner.id, keep_previous_owner_as_participant=False),
+    )
+    participants = db_session.query(TaskParticipant).filter_by(task_id=task.id, removed_at=None).all()
+
+    assert updated.owner_id == new_owner.id
+    assert {participant.user_id for participant in participants} == {new_owner.id}
+
+
+def test_owner_handoff_can_keep_previous_owner_as_participant(db_session):
+    owner, project = make_project(db_session)
+    new_owner = make_user(db_session, "kept-owner@example.com")
+    add_project_member_direct(db_session, project, new_owner)
+    service = TaskService(db_session)
+    task = service.create_task(
+        owner,
+        project.id,
+        payload(title="Owner handoff keep", owner_id=owner.id, participant_ids=[]),
+    )
+
+    updated = service.update_task(
+        owner,
+        task.id,
+        payload(owner_id=new_owner.id, keep_previous_owner_as_participant=True),
+    )
+    participants = db_session.query(TaskParticipant).filter_by(task_id=task.id, removed_at=None).all()
+
+    assert updated.owner_id == new_owner.id
+    assert {participant.user_id for participant in participants} == {owner.id, new_owner.id}
+
+
 def test_owner_and_project_manager_manage_participants_but_ordinary_participant_cannot(db_session):
     owner, project = make_project(db_session)
     participant = make_user(db_session, "participant@example.com")
