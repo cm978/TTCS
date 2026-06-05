@@ -171,7 +171,6 @@ describe("task execution UI", () => {
           "a-textarea": { template: "<textarea />" },
           "a-input-number": { template: "<input />" },
           "a-date-picker": { template: "<input />" },
-          "a-checkbox": { template: "<label><slot /></label>" },
           "a-button": { template: "<button><slot /></button>" }
         }
       }
@@ -247,7 +246,6 @@ describe("task execution UI", () => {
           "a-tag": { template: "<span><slot /></span>" },
           "a-input": { template: "<input />" },
           "a-textarea": { template: "<textarea />" },
-          "a-checkbox": { template: "<label><slot /></label>" },
           "a-button": { template: "<button><slot /></button>" }
         }
       }
@@ -261,6 +259,7 @@ describe("task execution UI", () => {
     expect(wrapper.text()).toContain("负责人交接");
     expect(wrapper.text()).toContain("默认不保留原负责人为参与者");
     expect(wrapper.text()).toContain("保留原负责人为参与者");
+    expect(wrapper.find("input[type='checkbox'].handoff-checkbox").exists()).toBe(true);
   });
 
   it("emits owner handoff default as not keeping the previous owner", () => {
@@ -286,7 +285,6 @@ describe("task execution UI", () => {
           "a-tag": { template: "<span><slot /></span>" },
           "a-input": { template: "<input />" },
           "a-textarea": { template: "<textarea />" },
-          "a-checkbox": { template: "<label><slot /></label>" },
           "a-button": { template: "<button><slot /></button>" }
         }
       }
@@ -324,7 +322,6 @@ describe("task execution UI", () => {
           "a-tag": { template: "<span><slot /></span>" },
           "a-input": { template: "<input />" },
           "a-textarea": { template: "<textarea />" },
-          "a-checkbox": { template: "<label><slot /></label>" },
           "a-button": { template: "<button><slot /></button>" }
         }
       }

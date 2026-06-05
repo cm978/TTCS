@@ -41,7 +41,10 @@
         <section v-if="isOwnerChanging" class="handoff-panel" aria-label="负责人交接设置">
           <strong>负责人交接</strong>
           <p class="helper">默认不保留原负责人为参与者。保存后，原负责人将不再显示在参与者里。</p>
-          <a-checkbox v-model:checked="keepPreviousOwnerAsParticipant">保留原负责人为参与者</a-checkbox>
+          <label class="handoff-toggle">
+            <input v-model="keepPreviousOwnerAsParticipant" class="handoff-checkbox" type="checkbox" />
+            <span>保留原负责人为参与者</span>
+          </label>
         </section>
         <div class="form-grid">
           <a-form-item label="任务类型">
@@ -359,6 +362,23 @@ function typeLabel(type: TaskType) {
 
 .handoff-panel strong {
   color: var(--color-text);
+}
+
+.handoff-toggle {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.handoff-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
 }
 
 .field {
