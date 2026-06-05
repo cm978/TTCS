@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_verify
+status: ready_to_execute
 last_updated: "2026-06-05T00:00:00+08:00"
 progress:
   total_phases: 6
   completed_phases: 3
-  total_plans: 23
+  total_plans: 24
   completed_plans: 23
   percent: 67
-stopped_at: Phase 03 focused gap plan 03-09 executed — ready to resume Owner edit/card clarity UAT
+stopped_at: Phase 03 focused gap plan 03-10 created — ready to fix explicit Owner handoff participant semantics
 ---
 
 # GSD State: TTCS
@@ -20,7 +20,7 @@ stopped_at: Phase 03 focused gap plan 03-09 executed — ready to resume Owner e
 See: `.planning/PROJECT.md` (updated 2026-05-17)
 
 **Core value:** 只有当可追溯证据和人工验收共同证明工作可交付时，任务才能进入完成状态。  
-**Current focus:** Phase 3 — focused UAT for Owner edit save feedback and task-card participant clarity
+**Current focus:** Phase 3 — fix explicit Owner handoff participant semantics
 
 ## Workflow Settings
 
@@ -45,7 +45,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-17)
 |-------|------|--------|----------|
 | 1 | 应用基础与认证骨架 | Executed | 100% |
 | 2 | 团队、项目与基础看板 | Executed | 100% |
-| 3 | 任务执行、日志与阻塞闭环 | Needs Review | 98% |
+| 3 | 任务执行、日志与阻塞闭环 | Needs Fix | 98% |
 | 4 | 证据门禁与人工验收核心 | Executed | 100% |
 | 5 | 工作台、通知与项目报表 | Pending | 0% |
 | 6 | MVP 验证、质量收口与演示准备 | Pending | 0% |
@@ -68,7 +68,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-17)
 
 ## Next Step
 
-Run `$gsd-verify-work 3` against `.planning/phases/03-task-execution-log-blocker-loop/03-UAT-GAP-RETEST.md` starting from test 2.
+Run `$gsd-execute-phase 3 --gaps` to execute `.planning/phases/03-task-execution-log-blocker-loop/03-10-PLAN.md`, then resume `$gsd-verify-work 3` from test 2.
 
 ---
-*Last updated: 2026-06-05 after focused Phase 3 gap execution*
+*Last updated: 2026-06-05 after focused Phase 3 owner handoff gap planning*

@@ -13,7 +13,7 @@ retest_of:
 
 ## Current Test
 
-[testing paused — issue found in test 2]
+[testing paused — issue found in test 2 owner handoff semantics]
 
 ## Tests
 
@@ -22,9 +22,9 @@ expected: 点击“创建任务”后，表单显示必填的“负责人”字�
 result: pass
 
 ### 2. Owner can be changed from the task drawer
-expected: 打开任务抽屉后，基础信息里可以看到“负责人”字段。修改负责人并保存后，抽屉和看板卡片都刷新为新的负责人。
+expected: 打开任务抽屉后，基础信息里可以看到“负责人”字段。修改负责人并保存后，抽屉和看板卡片都刷新为新的负责人；切换负责人时应明确说明旧负责人是否保留为参与者，默认不应让旧负责人悄悄变成参与者。
 result: issue
-reported: "1.修改完保存失败 2.卡片上怎么显示了这么多名字"
+reported: "1.修改完保存失败 2.卡片上怎么显示了这么多名字；追加反馈：参与者逻辑不清晰，替换负责人时前一个负责人会变成参与者，应改成明确交互。"
 severity: major
 
 ### 3. Phase 3 legal status transition is available
@@ -68,3 +68,23 @@ blocked: 0
     - "Add focused regression tests for Owner exclusion on cards and Owner-change failure messaging."
   debug_session: "inline-verify-work-2026-06-05-owner-edit"
   follow_up_plan: "03-09-PLAN.md"
+- truth: "切换负责人时应明确说明旧负责人是否保留为参与者，默认不应让旧负责人悄悄变成参与者。"
+  status: failed
+  reason: "User reported that the current participant logic means replacing Owner causes the previous Owner to become a participant without a clear choice."
+  severity: major
+  test: 2
+  root_cause: "Backend Owner changes add the new Owner as an active participant but do not remove the previous Owner. The frontend exposes Owner replacement as a simple field change without explaining the handoff side effect or giving the user a retention choice."
+  artifacts:
+    - path: "backend/app/services/task_service.py"
+      issue: "update_task sets task.owner_id to the new Owner and ensures the new Owner is an active participant, but leaves the previous Owner participant untouched."
+    - path: "frontend/src/components/task/TaskDrawer.vue"
+      issue: "Owner selector has no handoff option or explanation for whether the previous Owner remains a participant."
+    - path: "frontend/src/views/ProjectBoardView.vue"
+      issue: "Save handler does not coordinate Owner replacement with optional removal of the previous Owner participant."
+  missing:
+    - "When Owner changes, show a clear handoff option: 保留原负责人为参与者."
+    - "Default the option to false so replacing Owner means replacing responsibility without silently retaining the old Owner."
+    - "If the option is false, remove the previous Owner from active participants after a successful Owner change."
+    - "Add frontend tests for both default removal and explicit retention copy."
+  debug_session: "inline-verify-work-2026-06-05-owner-handoff"
+  follow_up_plan: "03-10-PLAN.md"
