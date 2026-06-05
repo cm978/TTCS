@@ -25,6 +25,7 @@ Closed the focused Phase 3 retest gap where replacing a task Owner silently left
 | Commit | Description |
 |--------|-------------|
 | `9afffad` | Added explicit Owner handoff semantics across backend update logic and task drawer UI. |
+| `200630c` | Replaced the handoff option with a native clickable checkbox after UAT found the Ant checkbox was not operable. |
 
 ## Accomplishments
 
@@ -35,6 +36,7 @@ Closed the focused Phase 3 retest gap where replacing a task Owner silently left
 - Preserved backward compatibility: API callers that omit the new flag keep the previous behavior.
 - Added backend regression coverage for default previous-Owner removal and explicit retention.
 - Added frontend regression coverage for handoff copy, default non-retention payload, and explicit retention payload.
+- Replaced the handoff option with a native checkbox so the control has a visible box and a reliable 44px click target.
 
 ## Deviations from Plan
 
@@ -48,11 +50,16 @@ Closed the focused Phase 3 retest gap where replacing a task Owner silently left
 - `cd frontend && npm run test:unit -- --run src/views/task-execution.spec.ts` — passed, 15 tests.
 - `cd frontend && npm run test:unit -- --run` — passed, 35 tests.
 - `cd frontend && npm run build` — passed with the existing non-blocking Vite chunk-size warning.
+- `cd frontend && npm run typecheck` — re-run after checkbox fix, passed.
+- `cd frontend && npm run test:unit -- --run src/views/task-execution.spec.ts` — re-run after checkbox fix, passed, 15 tests.
+- `cd frontend && npm run test:unit -- --run` — re-run after checkbox fix, passed, 35 tests.
+- `cd frontend && npm run build` — re-run after checkbox fix, passed with the existing non-blocking Vite chunk-size warning.
 
 ## Self-Check: PASSED
 
 - Replacing Owner no longer silently converts the previous Owner into a visible task participant by default.
 - Users can intentionally keep the previous Owner as a participant.
+- The retention control is a visible, clickable checkbox.
 - The current Owner remains an active participant.
 - No broader participant-management UI, notifications, acceptance review, reports, real Git sync, or AI review capability was added.
 
