@@ -1,9 +1,10 @@
 ---
-status: diagnosed
+status: testing
 phase: 03-task-execution-log-blocker-loop
 source:
   - 03-08-SUMMARY.md
   - 03-09-SUMMARY.md
+  - 03-10-SUMMARY.md
 started: 2026-06-02T00:00:00+08:00
 updated: 2026-06-05T00:00:00+08:00
 retest_of:
@@ -13,7 +14,11 @@ retest_of:
 
 ## Current Test
 
-[testing paused — issue found in test 2 owner handoff semantics]
+number: 2
+name: Owner can be changed from the task drawer
+expected: |
+  打开任务抽屉后，基础信息里可以看到“负责人”字段。修改负责人时出现“负责人交接”提示；默认不勾选“保留原负责人为参与者”。保存后，抽屉和看板卡片都刷新为新的负责人，旧负责人默认不再显示为参与者；如果勾选保留，则旧负责人继续显示为参与者。
+awaiting: user response
 
 ## Tests
 
