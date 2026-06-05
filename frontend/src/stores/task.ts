@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import { isAxiosError } from "axios";
 
 import {
   addTaskParticipant,
@@ -34,7 +35,28 @@ interface TaskState {
   error: string | null;
 }
 
-function taskError(fallback: string): string {
+function taskError(fallback: string, error?: unknown): string {
+  if (!isAxiosError(error)) {
+    return fallback;
+  }
+  const detail = error.response?.data?.detail;
+  const message = Array.isArray(detail)
+    ? detail.map((item) => item?.msg).filter(Boolean).join("；")
+    : typeof detail === "string"
+      ? detail
+      : "";
+  if (message.includes("Task Owner or project manager required")) {
+    return "只有任务负责人或项目经理可以保存任务基础信息。";
+  }
+  if (message.includes("Task participants cannot exceed 5 including Owner")) {
+    return "任务最多 5 名参与者，切换负责人前请先移除一名参与者。";
+  }
+  if (message.includes("Project manager required")) {
+    return "只有项目经理可以执行此操作。";
+  }
+  if (message.trim().length > 0) {
+    return message;
+  }
   return fallback;
 }
 
@@ -71,8 +93,8 @@ export const useTaskStore = defineStore("task", {
         const tasks = await listProjectTasks(projectId);
         this.tasksByProject[projectId] = tasks;
         return tasks;
-      } catch {
-        this.error = taskError("项目任务加载失败，请稍后重试。");
+      } catch (error) {
+        this.error = taskError("项目任务加载失败，请稍后重试。", error);
         throw new Error(this.error);
       } finally {
         this.loading = false;
@@ -84,8 +106,8 @@ export const useTaskStore = defineStore("task", {
       try {
         this.activeTask = await getTaskDetail(taskId);
         return this.activeTask;
-      } catch {
-        this.error = taskError("任务加载失败，请稍后重试。");
+      } catch (error) {
+        this.error = taskError("任务加载失败，请稍后重试。", error);
         throw new Error(this.error);
       } finally {
         this.loading = false;
@@ -99,8 +121,8 @@ export const useTaskStore = defineStore("task", {
         await this.loadProjectTasks(projectId);
         this.activeTask = task;
         return task;
-      } catch {
-        this.error = taskError("任务创建失败，请检查字段后重试。");
+      } catch (error) {
+        this.error = taskError("任务创建失败，请检查字段后重试。", error);
         throw new Error(this.error);
       } finally {
         this.saving = false;
@@ -114,8 +136,8 @@ export const useTaskStore = defineStore("task", {
         this.activeTask = task;
         await this.loadProjectTasks(task.project_id);
         return task;
-      } catch {
-        this.error = taskError("任务保存失败，请检查字段后重试。");
+      } catch (error) {
+        this.error = taskError("任务保存失败，请检查字段后重试。", error);
         throw new Error(this.error);
       } finally {
         this.saving = false;
@@ -129,8 +151,8 @@ export const useTaskStore = defineStore("task", {
         this.activeTask = task;
         await this.loadProjectTasks(task.project_id);
         return task;
-      } catch {
-        this.error = taskError("任务状态更新失败，请按合法流程重试。");
+      } catch (error) {
+        this.error = taskError("任务状态更新失败，请按合法流程重试。", error);
         throw new Error(this.error);
       } finally {
         this.saving = false;
@@ -147,8 +169,8 @@ export const useTaskStore = defineStore("task", {
         if (projectId) {
           await this.loadProjectTasks(projectId);
         }
-      } catch {
-        this.error = taskError("任务取消失败，请确认权限后重试。");
+      } catch (error) {
+        this.error = taskError("任务取消失败，请确认权限后重试。", error);
         throw new Error(this.error);
       } finally {
         this.saving = false;
@@ -167,8 +189,8 @@ export const useTaskStore = defineStore("task", {
           await this.loadProjectTasks(this.activeTask.project_id);
         }
         return subtask;
-      } catch {
-        this.error = taskError("子任务添加失败，请稍后重试。");
+      } catch (error) {
+        this.error = taskError("子任务添加失败，请稍后重试。", error);
         throw new Error(this.error);
       }
     },
@@ -181,8 +203,8 @@ export const useTaskStore = defineStore("task", {
           await this.loadProjectTasks(this.activeTask.project_id);
         }
         return updated;
-      } catch {
-        this.error = taskError("子任务状态更新失败，请稍后重试。");
+      } catch (error) {
+        this.error = taskError("子任务状态更新失败，请稍后重试。", error);
         throw new Error(this.error);
       }
     },
@@ -194,8 +216,8 @@ export const useTaskStore = defineStore("task", {
         const task = await this.loadTaskDetail(taskId);
         await this.loadProjectTasks(task.project_id);
         return log;
-      } catch {
-        this.error = taskError("工作日志保存失败，请检查字段后重试。");
+      } catch (error) {
+        this.error = taskError("工作日志保存失败，请检查字段后重试。", error);
         throw new Error(this.error);
       } finally {
         this.saving = false;
@@ -209,8 +231,8 @@ export const useTaskStore = defineStore("task", {
         const task = await this.loadTaskDetail(taskId);
         await this.loadProjectTasks(task.project_id);
         return log;
-      } catch {
-        this.error = taskError("解除阻塞失败，请填写处理说明后重试。");
+      } catch (error) {
+        this.error = taskError("解除阻塞失败，请填写处理说明后重试。", error);
         throw new Error(this.error);
       } finally {
         this.saving = false;

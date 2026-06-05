@@ -6,7 +6,7 @@
       <span>{{ typeLabel(task.task_type) }}</span>
       <span :class="['priority', `priority--${task.priority.toLowerCase()}`]">{{ priorityLabel(task.priority) }}</span>
     </span>
-    <span class="task-meta">
+    <span class="task-meta task-meta--people">
       <span><UserRound :size="14" /> {{ task.owner?.display_name || task.owner?.email || "未命名 Owner" }}</span>
       <span>{{ participantLabel }}</span>
     </span>
@@ -33,13 +33,14 @@ const emit = defineEmits<{ open: [task: TaskBoardCard] }>();
 const isBlocked = computed(() => props.task.blocker_summary?.is_blocked || props.task.is_blocked);
 const participantLabel = computed(() => {
   const names = props.task.participants
+    .filter((participant) => participant.removed_at === null && participant.user_id !== props.task.owner_id)
     .map((participant) => participant.user?.display_name || participant.user?.email)
     .filter(Boolean) as string[];
   if (names.length === 0) {
-    return "暂无参与者";
+    return "参与者：暂无";
   }
   const visible = names.slice(0, 2).join("、");
-  return names.length > 2 ? `${visible} 等 ${names.length} 人` : visible;
+  return names.length > 2 ? `参与者：${visible} 等 ${names.length} 人` : `参与者：${visible}`;
 });
 const logState = computed(() => {
   if (!props.task.latest_work_log_at) {
@@ -118,6 +119,19 @@ function priorityLabel(priority: TaskPriority) {
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.task-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-meta--people {
+  align-items: flex-start;
+}
+
+.task-meta--people span {
+  max-width: 48%;
 }
 
 .priority {

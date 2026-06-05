@@ -49,6 +49,7 @@
           :project-members="board.members"
           :board-columns="board.columns"
           :is-project-manager="isCurrentProjectManager"
+          :current-user-id="auth.user?.id ?? null"
           @update:open="(open) => !open && taskStore.closeDrawer()"
           @save-basics="handleSaveTask"
           @change-status="handleChangeTaskStatus"

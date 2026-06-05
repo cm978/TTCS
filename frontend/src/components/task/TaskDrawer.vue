@@ -22,14 +22,17 @@
         <a-alert v-if="actionMessage" :type="actionMessage.type" show-icon class="drawer-alert">
           <template #message>{{ actionMessage.text }}</template>
         </a-alert>
+        <a-alert v-if="!canEditBasics" type="info" show-icon class="drawer-alert">
+          <template #message>只有任务负责人或项目经理可以保存任务基础信息。</template>
+        </a-alert>
         <a-form-item label="任务标题" required>
-          <a-input v-model:value="basicForm.title" />
+          <a-input v-model:value="basicForm.title" :disabled="!canEditBasics" />
         </a-form-item>
         <a-form-item label="任务描述">
-          <a-textarea v-model:value="basicForm.description" :rows="3" />
+          <a-textarea v-model:value="basicForm.description" :rows="3" :disabled="!canEditBasics" />
         </a-form-item>
         <a-form-item label="负责人" required>
-          <a-select v-model:value="basicForm.owner_id" placeholder="选择任务负责人">
+          <a-select v-model:value="basicForm.owner_id" placeholder="选择任务负责人" :disabled="!canEditBasics">
             <a-select-option v-for="member in projectMembers" :key="member.user.id" :value="member.user.id">
               {{ member.user.display_name || member.user.email }}
             </a-select-option>
@@ -37,14 +40,14 @@
         </a-form-item>
         <div class="form-grid">
           <a-form-item label="任务类型">
-            <a-select v-model:value="basicForm.task_type">
+            <a-select v-model:value="basicForm.task_type" :disabled="!canEditBasics">
               <a-select-option value="GENERAL">普通</a-select-option>
               <a-select-option value="DOCUMENT">文档</a-select-option>
               <a-select-option value="CODE">代码</a-select-option>
             </a-select>
           </a-form-item>
           <a-form-item label="优先级">
-            <a-select v-model:value="basicForm.priority">
+            <a-select v-model:value="basicForm.priority" :disabled="!canEditBasics">
               <a-select-option value="URGENT">紧急</a-select-option>
               <a-select-option value="HIGH">高</a-select-option>
               <a-select-option value="MEDIUM">中</a-select-option>
@@ -55,15 +58,15 @@
         <div class="form-grid">
           <label class="field">
             <span>开始日期</span>
-            <input v-model="basicForm.start_date" class="native-input" type="date" />
+            <input v-model="basicForm.start_date" class="native-input" type="date" :disabled="!canEditBasics" />
           </label>
           <label class="field">
             <span>截止日期</span>
-            <input v-model="basicForm.due_date" class="native-input" type="date" />
+            <input v-model="basicForm.due_date" class="native-input" type="date" :disabled="!canEditBasics" />
           </label>
         </div>
         <p class="helper">每个任务最多 5 名参与者，Owner 会自动计入。</p>
-        <a-button type="primary" :loading="saving" :disabled="basicForm.title.trim().length < 2 || !basicForm.owner_id" @click="handleSaveBasics">保存任务</a-button>
+        <a-button type="primary" :loading="saving" :disabled="!canEditBasics || basicForm.title.trim().length < 2 || !basicForm.owner_id" @click="handleSaveBasics">保存任务</a-button>
       </div>
 
       <section class="drawer-section">
@@ -154,6 +157,7 @@ const props = defineProps<{
   projectMembers: ProjectMember[];
   boardColumns: BoardColumn[];
   isProjectManager: boolean;
+  currentUserId: number | null;
 }>();
 const emit = defineEmits<{
   "update:open": [value: boolean];
@@ -203,6 +207,7 @@ const phase3StatusActions = computed(() => {
   }
   return [];
 });
+const canEditBasics = computed(() => Boolean(props.task && (props.isProjectManager || props.task.owner_id === props.currentUserId)));
 
 watch(
   () => props.task,
@@ -223,6 +228,10 @@ watch(
 );
 
 function handleSaveBasics() {
+  if (!canEditBasics.value) {
+    setMessage("error", "只有任务负责人或项目经理可以保存任务基础信息。");
+    return;
+  }
   if (!basicForm.owner_id) {
     setMessage("error", "请选择任务负责人。");
     return;
@@ -338,6 +347,12 @@ function typeLabel(type: TaskType) {
 .native-input:focus {
   border-color: var(--color-primary);
   outline: 2px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+.native-input:disabled {
+  cursor: not-allowed;
+  background: color-mix(in srgb, var(--color-surface-muted, var(--color-surface)) 70%, var(--color-surface));
+  color: var(--color-text-muted);
 }
 
 .blocker-row {

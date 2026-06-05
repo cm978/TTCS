@@ -87,6 +87,41 @@ describe("task execution UI", () => {
     expect(wrapper.text()).not.toContain("Waiting for route decision");
   });
 
+  it("keeps Owner separate from the participant summary on task cards", () => {
+    const wrapper = shallowMount(TaskCard, {
+      props: {
+        task: {
+          ...task,
+          owner_id: 1,
+          participants: [
+            {
+              id: 1,
+              task_id: 1,
+              user_id: 1,
+              role: "PARTICIPANT",
+              removed_at: null,
+              created_at: "2026-05-18T00:00:00Z",
+              user: task.owner
+            },
+            {
+              id: 2,
+              task_id: 1,
+              user_id: 8,
+              role: "PARTICIPANT",
+              removed_at: null,
+              created_at: "2026-05-18T00:00:00Z",
+              user: projectMembers[1].user
+            }
+          ]
+        }
+      }
+    });
+
+    expect(wrapper.text()).toContain("Owner");
+    expect(wrapper.text()).toContain("参与者：成员");
+    expect(wrapper.text()).not.toContain("参与者：Owner");
+  });
+
   it("renders board columns with real tasks and scoped empty state", () => {
     const withTask = shallowMount(BoardColumn, {
       props: { column: { id: 1, project_id: 10, name: "待办", status: "TODO", position: 1 }, tasks: [task] }
@@ -120,7 +155,8 @@ describe("task execution UI", () => {
         task: { ...task, subtasks: [], dependencies: [], work_logs: [], column: null },
         projectMembers,
         boardColumns,
-        isProjectManager: true
+        isProjectManager: true,
+        currentUserId: 7
       },
       global: {
         stubs: {
@@ -152,6 +188,40 @@ describe("task execution UI", () => {
     expect(wrapper.text()).toContain("标记阻塞");
     expect(wrapper.text()).not.toContain("验收通过");
     expect(wrapper.text()).not.toContain("Review");
+  });
+
+  it("explains why non-owners cannot save task basics", () => {
+    const wrapper = shallowMount(TaskDrawer, {
+      props: {
+        open: true,
+        loading: false,
+        saving: false,
+        error: null,
+        task: { ...task, owner_id: 99, subtasks: [], dependencies: [], work_logs: [], column: null },
+        projectMembers,
+        boardColumns,
+        isProjectManager: false,
+        currentUserId: 8
+      },
+      global: {
+        stubs: {
+          "a-drawer": { template: "<div><slot name='title' /><slot /></div>" },
+          "a-alert": { template: "<div><slot name='message' /></div>" },
+          "a-form-item": { props: ["label", "extra"], template: "<label>{{ label }}<span>{{ extra }}</span><slot /></label>" },
+          "a-select": { template: "<div><slot /></div>" },
+          "a-select-option": { template: "<div><slot /></div>" },
+          "a-tag": { template: "<span><slot /></span>" },
+          "a-input": { template: "<input />" },
+          "a-textarea": { template: "<textarea />" },
+          "a-button": { template: "<button><slot /></button>" }
+        }
+      }
+    });
+
+    (wrapper.vm as unknown as { handleSaveBasics: () => void }).handleSaveBasics();
+
+    expect(wrapper.text()).toContain("只有任务负责人或项目经理可以保存任务基础信息");
+    expect(wrapper.emitted("save-basics")).toBeUndefined();
   });
 
   it("renders visible work-log form labels and helper copy", () => {
