@@ -1,5 +1,5 @@
 ---
-status: testing
+status: completed
 phase: 03-task-execution-log-blocker-loop
 source:
   - 03-08-SUMMARY.md
@@ -14,11 +14,7 @@ retest_of:
 
 ## Current Test
 
-number: 4
-name: Task cancel uses soft delete
-expected: |
-  项目经理可以在任务抽屉中看到“取消任务”危险操作。确认取消后任务从看板消失；历史日志和阻塞记录不会被物理删除。
-awaiting: user response
+[complete — all focused Phase 3 gap retests passed]
 
 ## Tests
 
@@ -38,21 +34,21 @@ result: pass
 
 ### 4. Task cancel uses soft delete
 expected: 项目经理可以在任务抽屉中看到“取消任务”危险操作。确认取消后任务从看板消失；历史日志和阻塞记录不会被物理删除。
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 4
-passed: 3
+passed: 4
 issues: 0
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
 ## Gaps
 
 - truth: "打开任务抽屉后，基础信息里可以看到“负责人”字段。修改负责人并保存后，抽屉和看板卡片都刷新为新的负责人。"
-  status: failed
+  status: resolved
   reason: "User reported: 1.修改完保存失败 2.卡片上怎么显示了这么多名字"
   severity: major
   test: 2
@@ -73,8 +69,9 @@ blocked: 0
     - "Add focused regression tests for Owner exclusion on cards and Owner-change failure messaging."
   debug_session: "inline-verify-work-2026-06-05-owner-edit"
   follow_up_plan: "03-09-PLAN.md"
+  resolved_by: "03-09-SUMMARY.md"
 - truth: "切换负责人时应明确说明旧负责人是否保留为参与者，默认不应让旧负责人悄悄变成参与者。"
-  status: failed
+  status: resolved
   reason: "User reported that the current participant logic means replacing Owner causes the previous Owner to become a participant without a clear choice."
   severity: major
   test: 2
@@ -93,3 +90,4 @@ blocked: 0
     - "Add frontend tests for both default removal and explicit retention copy."
   debug_session: "inline-verify-work-2026-06-05-owner-handoff"
   follow_up_plan: "03-10-PLAN.md"
+  resolved_by: "03-10-SUMMARY.md"
