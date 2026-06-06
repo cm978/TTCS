@@ -6,7 +6,7 @@ source:
   - 03-09-SUMMARY.md
   - 03-10-SUMMARY.md
 started: 2026-06-02T00:00:00+08:00
-updated: 2026-06-05T00:00:00+08:00
+updated: 2026-06-06T00:00:00+08:00
 retest_of:
   - 03-UAT.md
   - 03-UAT-RETEST.md
@@ -14,10 +14,10 @@ retest_of:
 
 ## Current Test
 
-number: 2
-name: Owner can be changed from the task drawer
+number: 3
+name: Phase 3 legal status transition is available
 expected: |
-  打开任务抽屉后，基础信息里可以看到“负责人”字段。修改负责人时出现“负责人交接”提示；默认不勾选“保留原负责人为参与者”，并且该选项有可点击的复选框。保存后，抽屉和看板卡片都刷新为新的负责人，旧负责人默认不再显示为参与者；如果勾选保留，则旧负责人继续显示为参与者。
+  待办任务在抽屉中显示“开始任务”。点击后任务移动到“进行中”列；页面不提供直接进入“待验收”或“已完成”的普通操作。
 awaiting: user response
 
 ## Tests
@@ -28,7 +28,7 @@ result: pass
 
 ### 2. Owner can be changed from the task drawer
 expected: 打开任务抽屉后，基础信息里可以看到“负责人”字段。修改负责人并保存后，抽屉和看板卡片都刷新为新的负责人；切换负责人时应明确说明旧负责人是否保留为参与者，默认不应让旧负责人悄悄变成参与者。
-result: issue
+result: pass
 reported: "1.修改完保存失败 2.卡片上怎么显示了这么多名字；追加反馈：参与者逻辑不清晰，替换负责人时前一个负责人会变成参与者，应改成明确交互。"
 severity: major
 
@@ -43,8 +43,8 @@ result: [pending]
 ## Summary
 
 total: 4
-passed: 1
-issues: 1
+passed: 2
+issues: 0
 pending: 2
 skipped: 0
 blocked: 0
