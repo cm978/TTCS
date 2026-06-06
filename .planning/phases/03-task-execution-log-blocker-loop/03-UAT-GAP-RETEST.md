@@ -14,10 +14,10 @@ retest_of:
 
 ## Current Test
 
-number: 3
-name: Phase 3 legal status transition is available
+number: 4
+name: Task cancel uses soft delete
 expected: |
-  待办任务在抽屉中显示“开始任务”。点击后任务移动到“进行中”列；页面不提供直接进入“待验收”或“已完成”的普通操作。
+  项目经理可以在任务抽屉中看到“取消任务”危险操作。确认取消后任务从看板消失；历史日志和阻塞记录不会被物理删除。
 awaiting: user response
 
 ## Tests
@@ -34,7 +34,7 @@ severity: major
 
 ### 3. Phase 3 legal status transition is available
 expected: 待办任务在抽屉中显示“开始任务”。点击后任务移动到“进行中”列；页面不提供直接进入“待验收”或“已完成”的普通操作。
-result: [pending]
+result: pass
 
 ### 4. Task cancel uses soft delete
 expected: 项目经理可以在任务抽屉中看到“取消任务”危险操作。确认取消后任务从看板消失；历史日志和阻塞记录不会被物理删除。
@@ -43,9 +43,9 @@ result: [pending]
 ## Summary
 
 total: 4
-passed: 2
+passed: 3
 issues: 0
-pending: 2
+pending: 1
 skipped: 0
 blocked: 0
 
