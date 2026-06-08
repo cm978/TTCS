@@ -15,3 +15,12 @@ backend/ttcs.db
 backend/.coverage
 frontend/.vite/
 frontend/vite.config.js
+
+# Documents
+*.docx
+*.doc
+*.xlsx
+*.xls
+*.ppt
+*.pptx
+*.pdf
