@@ -15,6 +15,7 @@ backend/ttcs.db
 backend/.coverage
 frontend/.vite/
 frontend/vite.config.js
+.superpowers/
 
 # Documents
 *.docx
